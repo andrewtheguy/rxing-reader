@@ -20,7 +20,7 @@ use std::borrow::Cow;
 ///
 /// The trait gives readers a common way to request rows, columns, and complete
 /// matrices without depending on a particular image buffer representation.
-pub trait LuminanceSource {
+pub(crate) trait LuminanceSource {
     /// Fetches one row of luminance data from the underlying image.
     ///
     /// Values range from `0` (black) to `255` (white). Implementations should

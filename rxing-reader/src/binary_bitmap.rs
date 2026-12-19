@@ -23,25 +23,25 @@ use crate::{Binarizer, common::BitMatrix};
 /// One-bit view of an image produced by a [`Binarizer`].
 ///
 /// Readers consume `BinaryBitmap` values when searching for QR symbols.
-pub struct BinaryBitmap<B: Binarizer> {
+pub(crate) struct BinaryBitmap<B: Binarizer> {
     binarizer: B,
 }
 
 impl<B: Binarizer> BinaryBitmap<B> {
-    pub fn new(binarizer: B) -> Self {
+    pub(crate) fn new(binarizer: B) -> Self {
         Self { binarizer }
     }
 
     /// Returns the mutable image matrix, where `true` means black.
     /// Returns an error if the image cannot be binarized into a matrix.
-    pub fn black_matrix_mut(&mut self) -> Result<&mut BitMatrix> {
+    pub(crate) fn black_matrix_mut(&mut self) -> Result<&mut BitMatrix> {
         self.binarizer.black_matrix_mut()
     }
 
     /// Converts the image to a black/white matrix for QR detection.
     /// Returns the image matrix, where `true` means black.
     /// Returns an error if the image cannot be binarized into a matrix.
-    pub fn black_matrix(&self) -> Result<&BitMatrix> {
+    pub(crate) fn black_matrix(&self) -> Result<&BitMatrix> {
         self.binarizer.black_matrix()
     }
 
@@ -51,7 +51,7 @@ impl<B: Binarizer> BinaryBitmap<B> {
     /// black). Useful as a post-binarization denoise step for marginal
     /// photos. The 1-pixel border is left
     /// unchanged. No-op if the matrix is smaller than 3×3.
-    pub fn close(&mut self) -> Result<()> {
+    pub(crate) fn close(&mut self) -> Result<()> {
         let matrix = self.black_matrix_mut()?;
         let (w, h) = (matrix.width(), matrix.height());
         if w < 3 || h < 3 {

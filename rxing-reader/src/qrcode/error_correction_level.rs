@@ -39,7 +39,7 @@ impl ErrorCorrectionLevel {
     /// - `bits`: int containing the two bits encoding a QR Code's error correction level
     ///
     /// Returns ErrorCorrectionLevel representing the encoded error correction level.
-    pub fn for_bits(bits: u8) -> Result<Self> {
+    pub(crate) fn for_bits(bits: u8) -> Result<Self> {
         match bits {
             0 => Ok(Self::M),
             1 => Ok(Self::L),
@@ -51,7 +51,7 @@ impl ErrorCorrectionLevel {
         }
     }
 
-    pub const fn format_bits(self) -> u8 {
+    pub(crate) const fn format_bits(self) -> u8 {
         match self {
             ErrorCorrectionLevel::L => 0x01,
             ErrorCorrectionLevel::M => 0x00,
@@ -60,7 +60,7 @@ impl ErrorCorrectionLevel {
         }
     }
 
-    pub const fn ec_blocks_index(self) -> usize {
+    pub(crate) const fn ec_blocks_index(self) -> usize {
         match self {
             ErrorCorrectionLevel::L => 0,
             ErrorCorrectionLevel::M => 1,

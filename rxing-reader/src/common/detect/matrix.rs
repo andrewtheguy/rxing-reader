@@ -3,14 +3,14 @@ use anyhow::{Context, Result, ensure};
 use crate::Error;
 
 #[derive(Default, Clone, PartialEq, Eq)]
-pub struct Matrix<T: Default + Copy> {
+pub(crate) struct Matrix<T: Default + Copy> {
     width: usize,
     height: usize,
     data: Vec<Option<T>>,
 }
 
 impl<T: Default + Copy> Matrix<T> {
-    pub fn new(width: usize, height: usize) -> Result<Matrix<T>> {
+    pub(crate) fn new(width: usize, height: usize) -> Result<Matrix<T>> {
         let size = width.checked_mul(height).with_context(|| {
             Error::invalid_argument(format!(
                 "Matrix::new: width * height overflow ({width} x {height})"
@@ -27,7 +27,7 @@ impl<T: Default + Copy> Matrix<T> {
         y * width + x
     }
 
-    pub fn get(&self, x: usize, y: usize) -> Option<T> {
+    pub(crate) fn get(&self, x: usize, y: usize) -> Option<T> {
         if x >= self.width || y >= self.height {
             return None;
         }
@@ -37,7 +37,7 @@ impl<T: Default + Copy> Matrix<T> {
             .flatten()
     }
 
-    pub fn set(&mut self, x: usize, y: usize, value: T) -> Result<T> {
+    pub(crate) fn set(&mut self, x: usize, y: usize, value: T) -> Result<T> {
         ensure!(
             x < self.width && y < self.height,
             Error::invalid_argument(format!(

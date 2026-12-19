@@ -21,7 +21,7 @@ use crate::{Error, Point, point};
 use super::{BitMatrix, GridSampler, SamplerControl};
 
 #[derive(Default)]
-pub struct DefaultGridSampler;
+pub(crate) struct DefaultGridSampler;
 
 impl GridSampler for DefaultGridSampler {
     fn sample_grid(

@@ -3,7 +3,7 @@ use crate::{Point, common::BitMatrix};
 use super::{BitMatrixCursorTrait, Direction, Value};
 
 #[derive(Clone, Debug)]
-pub struct EdgeTracer<'a> {
+pub(crate) struct EdgeTracer<'a> {
     pub(crate) img: &'a BitMatrix,
 
     pub(crate) p: Point, // current position
@@ -138,7 +138,7 @@ impl BitMatrixCursorTrait for EdgeTracer<'_> {
 }
 
 impl<'a> EdgeTracer<'a> {
-    pub fn new(image: &'a BitMatrix, p: Point, d: Point) -> EdgeTracer<'a> {
+    pub(crate) fn new(image: &'a BitMatrix, p: Point, d: Point) -> EdgeTracer<'a> {
         EdgeTracer {
             img: image,
             p,

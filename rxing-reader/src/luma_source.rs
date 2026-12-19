@@ -6,7 +6,7 @@ use crate::{Error, LuminanceSource};
 
 /// A simple luma8 source for bytes.
 #[derive(Debug)]
-pub struct Luma8LuminanceSource<'a> {
+pub(crate) struct Luma8LuminanceSource<'a> {
     /// image dimension in form (x,y)
     dimensions: (usize, usize),
     /// raw data for luma 8
@@ -34,7 +34,11 @@ impl LuminanceSource for Luma8LuminanceSource<'_> {
 }
 
 impl<'a> Luma8LuminanceSource<'a> {
-    pub fn new(source: impl Into<Cow<'a, [u8]>>, width: usize, height: usize) -> Result<Self> {
+    pub(crate) fn new(
+        source: impl Into<Cow<'a, [u8]>>,
+        width: usize,
+        height: usize,
+    ) -> Result<Self> {
         let data = source.into();
         let expected = width.checked_mul(height).with_context(|| {
             Error::invalid_argument(format!(
@@ -60,7 +64,7 @@ impl<'a> Luma8LuminanceSource<'a> {
 /// pixels that don't fit a full `factor × factor` block are dropped (truncating
 /// division). `factor` must be ≥ 1; `factor == 1` returns a copy. Useful as a
 /// pyramid-layer step for `try_harder`-style multi-resolution QR decoding.
-pub fn downscale_luma_buffer<'a>(
+pub(crate) fn downscale_luma_buffer<'a>(
     src: &'a [u8],
     width: usize,
     height: usize,

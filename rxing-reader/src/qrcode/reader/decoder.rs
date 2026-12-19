@@ -154,7 +154,7 @@ fn append_be_u16(result: &mut ECIStringBuilder, value: u32) -> Result<()> {
 }
 
 /// See specification GBT 18284-2000
-pub fn decode_hanzi_segment(
+pub(crate) fn decode_hanzi_segment(
     bits: &mut BitSource,
     count: usize,
     result: &mut ECIStringBuilder,
@@ -186,7 +186,7 @@ pub fn decode_hanzi_segment(
     Ok(())
 }
 
-pub fn decode_kanji_segment(
+pub(crate) fn decode_kanji_segment(
     bits: &mut BitSource,
     count: usize,
     result: &mut ECIStringBuilder,
@@ -217,7 +217,7 @@ pub fn decode_kanji_segment(
     Ok(())
 }
 
-pub fn decode_byte_segment(
+pub(crate) fn decode_byte_segment(
     bits: &mut BitSource,
     count: usize,
     result: &mut ECIStringBuilder,
@@ -235,7 +235,7 @@ pub fn decode_byte_segment(
     Ok(())
 }
 
-pub fn to_alphanumeric_char(value: usize) -> Result<char> {
+pub(crate) fn to_alphanumeric_char(value: usize) -> Result<char> {
     ALPHANUMERIC_CHARS.get(value).copied().with_context(|| {
         Error::invalid_format(format!(
             "to_alphanumeric_char: value {value} out of range (expected 0..{})",
@@ -244,7 +244,7 @@ pub fn to_alphanumeric_char(value: usize) -> Result<char> {
     })
 }
 
-pub fn decode_alphanumeric_segment(
+pub(crate) fn decode_alphanumeric_segment(
     bits: &mut BitSource,
     count: usize,
     result: &mut ECIStringBuilder,
@@ -294,7 +294,7 @@ pub fn decode_alphanumeric_segment(
     Ok(())
 }
 
-pub fn decode_numeric_segment(
+pub(crate) fn decode_numeric_segment(
     bits: &mut BitSource,
     count: usize,
     result: &mut ECIStringBuilder,
@@ -315,7 +315,7 @@ pub fn decode_numeric_segment(
     Ok(())
 }
 
-pub fn parse_eci_value(bits: &mut BitSource) -> Result<Eci> {
+pub(crate) fn parse_eci_value(bits: &mut BitSource) -> Result<Eci> {
     let first_byte = bits
         .read_bits(BYTE_BITS)
         .context("reading ECI first byte")?;
@@ -351,7 +351,7 @@ pub fn parse_eci_value(bits: &mut BitSource) -> Result<Eci> {
 ///
 /// - `bits`: the stream of bits that might have a terminator code
 /// - `version`: the QR code version
-pub fn is_end_of_stream(bits: &mut BitSource, version: &Version) -> Result<bool> {
+pub(crate) fn is_end_of_stream(bits: &mut BitSource, version: &Version) -> Result<bool> {
     let bits_required = Mode::terminator_bit_length(version);
     let bits_available = std::cmp::min(bits.available(), bits_required);
     Ok(bits_available == 0
@@ -366,7 +366,7 @@ pub fn is_end_of_stream(bits: &mut BitSource, version: &Version) -> Result<bool>
 ///
 /// See ISO 18004:2006, 6.4.3 - 6.4.7
 // ZXING_EXPORT_TEST_ONLY
-pub fn decode_bit_stream(bytes: &[u8], version: &Version) -> Result<DecoderResult> {
+pub(crate) fn decode_bit_stream(bytes: &[u8], version: &Version) -> Result<DecoderResult> {
     let mut bits = BitSource::new(bytes);
     let mut result = ECIStringBuilder::default();
     result.symbology = SymbologyIdentifier {
@@ -478,7 +478,7 @@ pub fn decode_bit_stream(bytes: &[u8], version: &Version) -> Result<DecoderResul
     Ok(decoder_result)
 }
 
-pub fn decode(bits: &BitMatrix) -> Result<DecoderResult> {
+pub(crate) fn decode(bits: &BitMatrix) -> Result<DecoderResult> {
     ensure!(
         Version::has_valid_size(bits),
         Error::invalid_format(format!(

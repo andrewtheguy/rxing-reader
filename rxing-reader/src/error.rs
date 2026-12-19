@@ -5,7 +5,7 @@ use thiserror::Error;
 type ErrorMessage = Cow<'static, str>;
 
 #[derive(Debug, Error)]
-pub enum Error {
+pub(crate) enum Error {
     #[error("invalid argument: {message}")]
     InvalidArgument { message: ErrorMessage },
     #[error("invalid state: {message}")]

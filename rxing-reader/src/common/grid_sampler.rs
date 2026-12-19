@@ -28,7 +28,7 @@ const FIRST_PIXEL: f32 = 0.0;
 /// Implementations use finder-pattern locations to reconstruct a QR Code's
 /// module grid while accounting for perspective distortion. The abstraction
 /// allows callers to swap in optimized sampling implementations.
-pub trait GridSampler {
+pub(crate) trait GridSampler {
     fn sample_grid(
         &self,
         image: &BitMatrix,
@@ -152,8 +152,8 @@ pub trait GridSampler {
     }
 }
 
-pub struct SamplerControl {
-    pub p0: Point,
-    pub p1: Point,
-    pub transform: PerspectiveTransform,
+pub(crate) struct SamplerControl {
+    pub(crate) p0: Point,
+    pub(crate) p1: Point,
+    pub(crate) transform: PerspectiveTransform,
 }

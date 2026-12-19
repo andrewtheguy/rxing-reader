@@ -1,17 +1,14 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Value {
+pub(crate) enum Value {
     Invalid,
     White,
     Black,
 }
 impl Value {
-    pub fn is_black(&self) -> bool {
+    pub(crate) fn is_black(&self) -> bool {
         self == &Value::Black
     }
-    pub fn is_white(&self) -> bool {
-        self == &Value::White
-    }
-    pub fn is_valid(&self) -> bool {
+    pub(crate) fn is_valid(&self) -> bool {
         self != &Value::Invalid
     }
 }

@@ -4,9 +4,8 @@ use crate::Error;
 
 use super::Direction;
 
-#[allow(dead_code)]
 #[inline(always)]
-pub fn opposite(dir: Direction) -> Direction {
+pub(crate) fn opposite(dir: Direction) -> Direction {
     match dir {
         Direction::Left => Direction::Right,
         Direction::Right => Direction::Left,
@@ -14,18 +13,18 @@ pub fn opposite(dir: Direction) -> Direction {
 }
 
 #[inline(always)]
-pub fn update_min_max<T: Ord + Copy>(min: &mut T, max: &mut T, val: T) {
+pub(crate) fn update_min_max<T: Ord + Copy>(min: &mut T, max: &mut T, val: T) {
     *min = std::cmp::min(*min, val);
     *max = std::cmp::max(*max, val);
 }
 
 #[inline(always)]
-pub fn update_min_max_float(min: &mut f64, max: &mut f64, val: f64) {
+pub(crate) fn update_min_max_float(min: &mut f64, max: &mut f64, val: f64) {
     *min = f64::min(*min, val);
     *max = f64::max(*max, val);
 }
 
-pub fn to_fixed_len_string<T: Into<usize>>(val: T, len: usize) -> Result<String> {
+pub(crate) fn to_fixed_len_string<T: Into<usize>>(val: T, len: usize) -> Result<String> {
     let original_val: usize = val.into();
     let mut val = original_val;
     let mut result = vec!['0'; len];
@@ -45,7 +44,7 @@ pub fn to_fixed_len_string<T: Into<usize>>(val: T, len: usize) -> Result<String>
     Ok(result.iter().collect())
 }
 
-pub fn append_bit<T>(val: &mut T, bit: bool)
+pub(crate) fn append_bit<T>(val: &mut T, bit: bool)
 where
     T: std::ops::ShlAssign<u32> + std::ops::BitOrAssign + From<bool>,
 {

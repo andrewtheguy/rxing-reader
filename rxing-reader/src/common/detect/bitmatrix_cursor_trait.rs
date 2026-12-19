@@ -5,7 +5,7 @@ use super::{Direction, Value, util::opposite};
 /// The current position and direction are `PointT<T>` values. Depending on the
 /// concrete point type, this can traverse the image in Bresenham style
 /// (`PointF`) or in discrete horizontal, vertical, and diagonal steps (`PointI`).
-pub trait BitMatrixCursorTrait {
+pub(crate) trait BitMatrixCursorTrait {
     fn test_at(&self, p: Point) -> Value;
 
     fn black_at(&self, pos: Point) -> bool {

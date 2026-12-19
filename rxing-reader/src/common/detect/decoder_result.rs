@@ -11,7 +11,7 @@ pub struct StructuredAppendInfo {
 }
 
 #[derive(Debug, Default)]
-pub struct DecoderResult {
+pub(crate) struct DecoderResult {
     content: ECIStringBuilder,
     error: Option<Arc<anyhow::Error>>,
     version: u32,
@@ -22,7 +22,7 @@ pub struct DecoderResult {
 }
 
 impl DecoderResult {
-    pub fn with_eci_string_builder(src: ECIStringBuilder) -> Self {
+    pub(crate) fn with_eci_string_builder(src: ECIStringBuilder) -> Self {
         DecoderResult {
             content: src,
             error: None,
@@ -34,16 +34,16 @@ impl DecoderResult {
         }
     }
 
-    pub fn is_valid(&self) -> bool {
+    pub(crate) fn is_valid(&self) -> bool {
         self.content.symbology.code != 0 && self.error.is_none()
     }
 
-    pub fn with_error(mut self, error: Option<anyhow::Error>) -> DecoderResult {
+    pub(crate) fn with_error(mut self, error: Option<anyhow::Error>) -> DecoderResult {
         self.error = error.map(Arc::new);
         self
     }
 
-    pub fn with_format(
+    pub(crate) fn with_format(
         mut self,
         version: u32,
         error_correction_level: ErrorCorrectionLevel,
@@ -55,35 +55,35 @@ impl DecoderResult {
         self
     }
 
-    pub fn set_modes(&mut self, modes: Vec<Mode>) {
+    pub(crate) fn set_modes(&mut self, modes: Vec<Mode>) {
         self.modes = modes;
     }
 
-    pub fn set_structured_append(&mut self, info: StructuredAppendInfo) {
+    pub(crate) fn set_structured_append(&mut self, info: StructuredAppendInfo) {
         self.structured_append = Some(info);
     }
 
-    pub fn version(&self) -> u32 {
+    pub(crate) fn version(&self) -> u32 {
         self.version
     }
 
-    pub fn error_correction_level(&self) -> Option<ErrorCorrectionLevel> {
+    pub(crate) fn error_correction_level(&self) -> Option<ErrorCorrectionLevel> {
         self.error_correction_level
     }
 
-    pub fn mask(&self) -> u8 {
+    pub(crate) fn mask(&self) -> u8 {
         self.mask
     }
 
-    pub fn modes(&self) -> &[Mode] {
+    pub(crate) fn modes(&self) -> &[Mode] {
         &self.modes
     }
 
-    pub fn structured_append(&self) -> Option<StructuredAppendInfo> {
+    pub(crate) fn structured_append(&self) -> Option<StructuredAppendInfo> {
         self.structured_append
     }
 
-    pub fn into_content(self) -> ECIStringBuilder {
+    pub(crate) fn into_content(self) -> ECIStringBuilder {
         self.content
     }
 }

@@ -1,42 +1,12 @@
 use crate::{Error, Point, point};
 
 #[derive(Clone, Copy, Debug)]
-pub struct Quadrilateral(pub [Point; 4]);
+pub(crate) struct Quadrilateral(pub [Point; 4]);
+
+impl Quadrilateral {}
 
 impl Quadrilateral {
-    #[allow(dead_code)]
-    pub const fn new(tl: Point, tr: Point, br: Point, bl: Point) -> Self {
-        Self([tl, tr, br, bl])
-    }
-
-    pub const fn top_left(&self) -> &Point {
-        &self.0[0]
-    }
-    pub const fn top_right(&self) -> &Point {
-        &self.0[1]
-    }
-    pub const fn bottom_right(&self) -> &Point {
-        &self.0[2]
-    }
-    pub const fn bottom_left(&self) -> &Point {
-        &self.0[3]
-    }
-
-    #[allow(dead_code)]
-    pub fn orientation(&self) -> f64 {
-        let center_line =
-            (*self.top_right() + *self.bottom_right()) - (*self.top_left() + *self.bottom_left());
-        if center_line == Point::default() {
-            return 0.0;
-        }
-        let center_line_f = Point::normalized(center_line);
-        f32::atan2(center_line_f.y, center_line_f.x).into()
-    }
-}
-
-impl Quadrilateral {
-    #[allow(dead_code)]
-    pub fn rectangle(width: i32, height: i32, margin: Option<f32>) -> Quadrilateral {
+    pub(crate) fn rectangle(width: i32, height: i32, margin: Option<f32>) -> Quadrilateral {
         let margin = margin.unwrap_or(0.0);
 
         Quadrilateral([
@@ -59,7 +29,7 @@ impl Quadrilateral {
         ])
     }
 
-    pub fn rectangle_from_xy(x0: f32, x1: f32, y0: f32, y1: f32, o: Option<f32>) -> Self {
+    pub(crate) fn rectangle_from_xy(x0: f32, x1: f32, y0: f32, y1: f32, o: Option<f32>) -> Self {
         let o = o.unwrap_or(0.5);
         Quadrilateral::from([
             point(x0 + o, y0 + o),
@@ -69,43 +39,7 @@ impl Quadrilateral {
         ])
     }
 
-    #[allow(dead_code)]
-    pub fn centered_square(size: i32) -> Quadrilateral {
-        Self::scale(
-            &Quadrilateral([
-                Point { x: -1.0, y: -1.0 },
-                Point { x: 1.0, y: -1.0 },
-                Point { x: 1.0, y: 1.0 },
-                Point { x: -1.0, y: 1.0 },
-            ]),
-            size / 2,
-        )
-    }
-
-    #[allow(dead_code)]
-    pub fn line(y: i32, x_start: i32, x_stop: i32) -> Quadrilateral {
-        Quadrilateral([
-            Point {
-                x: x_start as f32,
-                y: y as f32,
-            },
-            Point {
-                x: x_stop as f32,
-                y: y as f32,
-            },
-            Point {
-                x: x_stop as f32,
-                y: y as f32,
-            },
-            Point {
-                x: x_start as f32,
-                y: y as f32,
-            },
-        ])
-    }
-
-    #[allow(dead_code)]
-    pub fn is_convex(&self) -> bool {
+    pub(crate) fn is_convex(&self) -> bool {
         let n = self.0.len();
         let mut sign = false;
 
@@ -141,63 +75,7 @@ impl Quadrilateral {
         max_cross / m < 4.0
     }
 
-    #[allow(dead_code)]
-    pub fn scale(&self, factor: i32) -> Quadrilateral {
-        Quadrilateral([
-            self.0[0] * factor as f32,
-            self.0[1] * factor as f32,
-            self.0[2] * factor as f32,
-            self.0[3] * factor as f32,
-        ])
-    }
-
-    #[allow(dead_code)]
-    pub fn center(&self) -> Point {
-        let reduced: Point = self.0.iter().sum();
-        let size = self.0.len() as f32;
-        reduced / size
-    }
-
-    #[allow(dead_code)]
-    pub fn rotated_corners(&self, n: Option<i32>, mirror: Option<bool>) -> Quadrilateral {
-        let n = n.unwrap_or(1);
-
-        let mirror = mirror.unwrap_or_default();
-
-        let mut res = *self;
-        res.0.rotate_left(((n + 4) % 4) as usize);
-        if mirror {
-            res.0.swap(1, 3);
-        }
-        res
-    }
-
-    #[allow(dead_code)]
-    pub fn is_inside(&self, p: Point) -> bool {
-        // Test if p is on the same side (right or left) of all polygon segments
-        let mut pos = 0;
-        let mut neg = 0;
-        for i in 0..self.0.len() {
-            if Point::cross(p - self.0[i], self.0[(i + 1) % self.0.len()] - self.0[i]) < 0.0 {
-                neg += 1;
-            } else {
-                pos += 1;
-            }
-        }
-
-        pos == 0 || neg == 0
-    }
-
-    #[allow(dead_code)]
-    pub const fn have_intersecting_bounding_boxes(&self, b: &Quadrilateral) -> bool {
-        // TODO: this is only a quick and dirty approximation that works for the trivial standard cases
-        let x = b.top_right().x < self.top_left().x || b.top_left().x > self.top_right().x;
-        let y = b.bottom_left().y < self.top_left().y || b.top_left().y > self.bottom_left().y;
-
-        !(x || y)
-    }
-
-    pub fn blend(a: &Quadrilateral, b: &Quadrilateral) -> Self {
+    pub(crate) fn blend(a: &Quadrilateral, b: &Quadrilateral) -> Self {
         let c = a[0];
         let dist2_first = |a, b| Point::distance(a, c) < Point::distance(b, c);
         // rotate points such that the the two top_left points are closest to each other

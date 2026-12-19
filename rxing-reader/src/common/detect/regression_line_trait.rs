@@ -6,11 +6,11 @@ use anyhow::Result;
 /// so the determinant is unitless, but f32 round-off at pixel scale makes
 /// `f32::EPSILON` too tight in practice — `1e-6` rejects near-parallel pairs
 /// without false negatives on well-conditioned lines.
-pub const LINE_INTERSECTION_EPS: f32 = 1e-6;
+pub(crate) const LINE_INTERSECTION_EPS: f32 = 1e-6;
 
 /// Returns the intersection point of two regression lines, or `None` if either
 /// line is invalid or the pair is (near-)parallel.
-pub fn intersect<T: RegressionLineTrait + ?Sized, T2: RegressionLineTrait + ?Sized>(
+pub(crate) fn intersect<T: RegressionLineTrait + ?Sized, T2: RegressionLineTrait + ?Sized>(
     l1: &T,
     l2: &T2,
 ) -> Option<Point> {
@@ -28,7 +28,7 @@ pub fn intersect<T: RegressionLineTrait + ?Sized, T2: RegressionLineTrait + ?Siz
     Some(point(x, y))
 }
 
-pub trait RegressionLineTrait {
+pub(crate) trait RegressionLineTrait {
     fn evaluate(&mut self, points: &[Point]) -> bool;
     fn evaluate_self(&mut self) -> bool;
 

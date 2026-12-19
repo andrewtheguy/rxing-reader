@@ -7,8 +7,8 @@ use anyhow::{Context, Result};
 
 use crate::{Error, common::BitMatrix};
 
-pub type PatternType = u16;
-pub type Pattern<const N: usize> = [PatternType; N];
+pub(crate) type PatternType = u16;
+pub(crate) type Pattern<const N: usize> = [PatternType; N];
 
 fn bar_and_space_sum<
     const LEN: usize,
@@ -25,30 +25,18 @@ fn bar_and_space_sum<
 }
 
 #[derive(Default, Debug)]
-pub struct PatternRow(Vec<PatternType>);
+pub(crate) struct PatternRow(Vec<PatternType>);
 
 impl PatternRow {
-    pub fn new(v: Vec<PatternType>) -> Self {
+    pub(crate) fn new(v: Vec<PatternType>) -> Self {
         Self(v)
     }
 
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.0.len()
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub fn sum(&self) -> PatternType {
-        self.0.iter().sum()
-    }
-
-    pub fn rev(&mut self) {
-        self.0.reverse()
-    }
-
-    pub fn as_slice(&self) -> &[PatternType] {
+    pub(crate) fn as_slice(&self) -> &[PatternType] {
         &self.0
     }
 }
@@ -84,7 +72,7 @@ impl From<Vec<PatternType>> for PatternRow {
 }
 
 #[derive(Debug)]
-pub struct PatternViewIterator<'a> {
+pub(crate) struct PatternViewIterator<'a> {
     pattern_view: &'a PatternView<'a>,
     current_position: usize,
 }
@@ -108,7 +96,7 @@ impl Iterator for PatternViewIterator<'_> {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct PatternView<'a> {
+pub(crate) struct PatternView<'a> {
     data: &'a [PatternType],
     start: usize,
     count: usize,
@@ -121,7 +109,7 @@ impl<'a> PatternView<'a> {
     // leading-whitespace element, so `view[0]` is the first bar; `count`
     // is the number of view elements (bars + spaces, excluding the
     // leading-whitespace prefix).
-    pub fn new(bars: &'a PatternRow) -> PatternView<'a> {
+    pub(crate) fn new(bars: &'a PatternRow) -> PatternView<'a> {
         PatternView {
             data: &bars.0,
             start: 1,
@@ -134,7 +122,7 @@ impl<'a> PatternView<'a> {
     /// element at index 0). `view[0]` is `bars[0]`; use this for buffers that
     /// were built as raw bar-width arrays rather than fed through
     /// `fill_pattern_row`.
-    pub fn from_bars(bars: &'a [PatternType]) -> PatternView<'a> {
+    pub(crate) fn from_bars(bars: &'a [PatternType]) -> PatternView<'a> {
         PatternView {
             data: bars,
             start: 0,
@@ -143,36 +131,11 @@ impl<'a> PatternView<'a> {
         }
     }
 
-    pub fn with_config(
-        bars: &'a PatternRow,
-        start: usize,
-        size: usize,
-        base: usize,
-        _end: usize,
-    ) -> PatternView<'a> {
-        PatternView {
-            data: &bars.0,
-            start,
-            count: size,
-            current: base,
-        }
-    }
-
-    pub fn data(&self) -> &[PatternType] {
-        self.data
-    }
-    pub fn begin(&self) -> Option<PatternType> {
-        Some(*self.data.get(self.start)?)
-    }
-    pub fn end(&self) -> Option<PatternType> {
+    pub(crate) fn end(&self) -> Option<PatternType> {
         Some(self.data.len() as PatternType)
     }
 
-    pub fn sum(&self) -> PatternType {
-        self.sum_first(self.count)
-    }
-
-    pub fn sum_first(&self, n: usize) -> PatternType {
+    pub(crate) fn sum_first(&self, n: usize) -> PatternType {
         self.data
             .iter()
             .skip(self.start + self.current)
@@ -181,73 +144,37 @@ impl<'a> PatternView<'a> {
             .sum::<PatternType>()
     }
 
-    pub fn iter(&'a self) -> PatternViewIterator<'a> {
+    pub(crate) fn iter(&'a self) -> PatternViewIterator<'a> {
         PatternViewIterator {
             pattern_view: self,
             current_position: 0,
         }
     }
 
-    pub fn size(&self) -> usize {
+    pub(crate) fn size(&self) -> usize {
         self.count
     }
 
-    // index is the number of bars and spaces from the first bar to the current position
-    pub fn index(&self) -> usize {
-        self.current
-    }
-    pub fn pixels_in_front(&self) -> PatternType {
+    pub(crate) fn pixels_in_front(&self) -> PatternType {
         self.data
             .iter()
             .take(self.start + self.current)
             .copied()
             .sum::<PatternType>()
     }
-    pub fn pixels_till_end(&self) -> PatternType {
-        self.data
-            .iter()
-            .take(self.start + self.current + self.count)
-            .copied()
-            .sum::<PatternType>()
-            .saturating_sub(1)
-    }
-    pub fn is_at_first_bar(&self) -> bool {
+    pub(crate) fn is_at_first_bar(&self) -> bool {
         self.current == 0
     }
-    pub fn is_at_last_bar(&self) -> bool {
-        self.current == self.start + self.count - 1
-    }
-    pub fn is_valid_with_n(&self, n: usize) -> bool {
+    pub(crate) fn is_valid_with_n(&self, n: usize) -> bool {
         !self.data.is_empty()
             && self.start <= self.current + self.start
             && self.current + n < (self.data.len())
     }
-    pub fn is_valid(&self) -> bool {
+    pub(crate) fn is_valid(&self) -> bool {
         self.is_valid_with_n(self.size())
     }
 
-    pub fn has_quiet_zone_before(&self, scale: f32, accept_if_at_first_bar: bool) -> bool {
-        if accept_if_at_first_bar && self.is_at_first_bar() {
-            return true;
-        }
-        let prev_idx = (self.start + self.current).checked_sub(1);
-        match prev_idx.and_then(|i| self.data.get(i)) {
-            Some(v) => Into::<f32>::into(*v) >= Into::<f32>::into(self.sum()) * scale,
-            None => false,
-        }
-    }
-
-    pub fn has_quiet_zone_after(&self, scale: f32, accept_if_at_last_bar: bool) -> bool {
-        if accept_if_at_last_bar && self.is_at_last_bar() {
-            return true;
-        }
-        match self.data.get(self.start + self.current + self.count) {
-            Some(v) => Into::<f32>::into(*v) >= Into::<f32>::into(self.sum()) * scale,
-            None => false,
-        }
-    }
-
-    pub fn sub_view(&self, offset: usize, size: usize) -> PatternView<'a> {
+    pub(crate) fn sub_view(&self, offset: usize, size: usize) -> PatternView<'a> {
         PatternView {
             data: self.data,
             start: self.start + offset,
@@ -256,24 +183,16 @@ impl<'a> PatternView<'a> {
         }
     }
 
-    pub fn shift(&mut self, n: usize) -> bool {
+    pub(crate) fn shift(&mut self, n: usize) -> bool {
         self.current += n;
         !self.data.is_empty()
     }
 
-    pub fn skip_pair(&mut self) -> bool {
+    pub(crate) fn skip_pair(&mut self) -> bool {
         self.shift(2)
     }
 
-    pub fn skip_symbol(&mut self) -> bool {
-        self.shift(self.count)
-    }
-
-    pub fn skip_single(&mut self) -> bool {
-        self.shift(1)
-    }
-
-    pub fn extend(&mut self) {
+    pub(crate) fn extend(&mut self) {
         self.count = std::cmp::max(
             0,
             self.data.len() as isize - (self.current + self.start) as isize,
@@ -365,16 +284,11 @@ impl<'a> From<&PatternView<'a>> for &'a [PatternType] {
 
 /// The indexed operator can be used in combination with a `PatternView`.
 #[derive(Default, Clone)]
-pub struct BarAndSpace<T: Default + std::cmp::PartialEq> {
+pub(crate) struct BarAndSpace<T: Default + std::cmp::PartialEq> {
     bar: T,
     space: T,
 }
-impl<T: Default + std::cmp::PartialEq> BarAndSpace<T> {
-    #[allow(dead_code)]
-    pub fn is_valid(&self) -> bool {
-        self.bar != T::default() && self.space != T::default()
-    }
-}
+impl<T: Default + std::cmp::PartialEq> BarAndSpace<T> {}
 
 impl<T: Default + std::cmp::PartialEq> std::ops::Index<usize> for BarAndSpace<T> {
     type Output = T;
@@ -402,7 +316,7 @@ impl<T: Default + std::cmp::PartialEq> std::ops::IndexMut<usize> for BarAndSpace
 /// - `SUM`: sum over all N elements (size of pattern in modules)
 /// - `IS_SPARCE`: whether or not the pattern contains '0's denoting 'wide' bars/spaces
 #[derive(Debug)]
-pub struct FixedPattern<const N: usize, const SUM: usize, const IS_SPARCE: bool = false> {
+pub(crate) struct FixedPattern<const N: usize, const SUM: usize, const IS_SPARCE: bool = false> {
     data: [PatternType; N],
 }
 
@@ -415,20 +329,16 @@ impl<const N: usize, const SUM: usize, const IS_SPARCE: bool> From<FixedPattern<
 }
 
 impl<const N: usize, const SUM: usize, const IS_SPARCE: bool> FixedPattern<N, SUM, IS_SPARCE> {
-    pub const fn new(data: [PatternType; N]) -> Self {
+    pub(crate) const fn new(data: [PatternType; N]) -> Self {
         FixedPattern { data }
     }
 
-    pub fn with_reference(data: &[PatternType; N]) -> Self {
+    pub(crate) fn with_reference(data: &[PatternType; N]) -> Self {
         FixedPattern { data: *data }
     }
 
-    pub fn as_slice(&self) -> &[PatternType] {
+    pub(crate) fn as_slice(&self) -> &[PatternType] {
         &self.data
-    }
-
-    pub fn size(&self) -> usize {
-        N
     }
 
     fn sums(&self) -> BarAndSpace<PatternType> {
@@ -446,7 +356,12 @@ impl<const N: usize, const SUM: usize, const IS_SPARCE: bool> std::ops::Index<us
     }
 }
 
-pub fn is_pattern<const E2E: bool, const LEN: usize, const SUM: usize, const SPARSE: bool>(
+pub(crate) fn is_pattern<
+    const E2E: bool,
+    const LEN: usize,
+    const SUM: usize,
+    const SPARSE: bool,
+>(
     view: &PatternView,
     pattern: &FixedPattern<LEN, SUM, SPARSE>,
     space_in_pixel: Option<f32>,
@@ -535,7 +450,7 @@ pub fn is_pattern<const E2E: bool, const LEN: usize, const SUM: usize, const SPA
     module_size
 }
 
-pub fn find_left_guard_by<const LEN: usize, Pred: Fn(&PatternView, Option<f32>) -> bool>(
+pub(crate) fn find_left_guard_by<const LEN: usize, Pred: Fn(&PatternView, Option<f32>) -> bool>(
     view: PatternView<'_>,
     min_size: usize,
     is_guard: Pred,
@@ -587,7 +502,7 @@ impl<T: Into<PatternType>> From<T> for Color {
     }
 }
 
-pub fn read_pattern_row(matrix: &BitMatrix, r: usize, pr: &mut PatternRow, transpose: bool) {
+pub(crate) fn read_pattern_row(matrix: &BitMatrix, r: usize, pr: &mut PatternRow, transpose: bool) {
     let row = if transpose {
         matrix.column(r)
     } else {
@@ -599,7 +514,7 @@ pub fn read_pattern_row(matrix: &BitMatrix, r: usize, pr: &mut PatternRow, trans
     fill_pattern_row(&pixel_states, pr)
 }
 
-pub fn fill_pattern_row<T: Into<PatternType> + Copy + Default + From<T>>(
+pub(crate) fn fill_pattern_row<T: Into<PatternType> + Copy + Default + From<T>>(
     b_row: &[T],
     p_row: &mut PatternRow,
 ) {
@@ -726,8 +641,6 @@ mod tests {
 
         let mut pv = PatternView::new(&p_row);
 
-        assert_eq!(pv.data(), p_row.0.as_slice());
-
         // view[0] is the first bar (1) — the leading-whitespace element at
         // data[0] is no longer reachable via positive indexing; it sits one
         // slot "before" view[0] and is read via has_quiet_zone_before /
@@ -737,10 +650,9 @@ mod tests {
         assert_eq!(pv[4], 3_u16); // data[5]: third bar
         assert_eq!(pv[7], 4_u16); // data[8]: fourth space
 
-        assert_eq!(pv.index(), 0);
         assert!(pv.shift(1));
-        assert_eq!(pv.index(), 1);
+        assert_eq!(pv[0], 1_u16); // data[2]: first space
         assert!(pv.skip_pair());
-        assert_eq!(pv.index(), 3);
+        assert_eq!(pv[0], 2_u16); // data[4]: second space
     }
 }

@@ -37,7 +37,7 @@ const LUMINANCE_BUCKETS: usize = 1 << LUMINANCE_BITS;
 /// and gradients.
 ///
 /// Faster mobile devices and all desktop applications should probably use HybridBinarizer instead.
-pub struct GlobalHistogramBinarizer<LS: LuminanceSource> {
+pub(crate) struct GlobalHistogramBinarizer<LS: LuminanceSource> {
     //_luminances: Vec<u8>,
     source: LS,
     black_matrix: OnceCell<BitMatrix>,
@@ -68,7 +68,7 @@ impl<LS: LuminanceSource> Binarizer for GlobalHistogramBinarizer<LS> {
 }
 
 impl<LS: LuminanceSource> GlobalHistogramBinarizer<LS> {
-    pub fn new(source: LS) -> Self {
+    pub(crate) fn new(source: LS) -> Self {
         Self {
             black_matrix: OnceCell::new(),
             source,

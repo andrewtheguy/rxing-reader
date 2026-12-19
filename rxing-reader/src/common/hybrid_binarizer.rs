@@ -37,7 +37,7 @@ use super::{BitMatrix, GlobalHistogramBinarizer};
 /// but for now it was not a win to use local blocks for 1D.
 ///
 /// This binarizer is the default for the unit tests and the recommended implementation for library users.
-pub struct HybridBinarizer<LS: LuminanceSource> {
+pub(crate) struct HybridBinarizer<LS: LuminanceSource> {
     ghb: GlobalHistogramBinarizer<LS>,
     black_matrix: OnceCell<BitMatrix>,
 }
@@ -75,7 +75,7 @@ const MINIMUM_DIMENSION: usize = BLOCK_SIZE * 5;
 const MIN_DYNAMIC_RANGE: usize = 24;
 
 impl<LS: LuminanceSource> HybridBinarizer<LS> {
-    pub fn new(source: LS) -> Self {
+    pub(crate) fn new(source: LS) -> Self {
         let ghb = GlobalHistogramBinarizer::new(source);
         Self {
             black_matrix: OnceCell::new(),

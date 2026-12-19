@@ -39,14 +39,14 @@ impl DetectorResult {
 }
 
 #[derive(Copy, Clone, Default, Debug, PartialEq)]
-pub struct FinderPatternSet {
-    pub bl: ConcentricPattern,
-    pub tl: ConcentricPattern,
-    pub tr: ConcentricPattern,
+pub(crate) struct FinderPatternSet {
+    pub(crate) bl: ConcentricPattern,
+    pub(crate) tl: ConcentricPattern,
+    pub(crate) tr: ConcentricPattern,
 }
 
-pub type FinderPatterns = Vec<ConcentricPattern>;
-pub type FinderPatternSets = Vec<FinderPatternSet>;
+pub(crate) type FinderPatterns = Vec<ConcentricPattern>;
+pub(crate) type FinderPatternSets = Vec<FinderPatternSet>;
 
 const LEN: usize = 5;
 const SUM: usize = 7;
@@ -79,7 +79,7 @@ fn find_pattern(view: PatternView<'_>) -> Result<PatternView<'_>> {
 }
 
 /// Locate the finder patterns for the symbol.
-pub fn find_finder_patterns(image: &BitMatrix, try_harder: bool) -> FinderPatterns {
+pub(crate) fn find_finder_patterns(image: &BitMatrix, try_harder: bool) -> FinderPatterns {
     const MIN_SKIP: usize = 3; // 1 pixel/module times 3 modules/center
     const MAX_MODULES_FAST: usize = 20 * 4 + 17; // support up to version 20 for mobile clients
 
@@ -150,7 +150,7 @@ pub fn find_finder_patterns(image: &BitMatrix, try_harder: bool) -> FinderPatter
 /// bottom-left pattern first and, among equally sized ones, the most plausible
 /// (closest to a right isosceles triangle) first. The order is fully
 /// determined by the input.
-pub fn generate_finder_pattern_sets(patterns: &mut FinderPatterns) -> FinderPatternSets {
+pub(crate) fn generate_finder_pattern_sets(patterns: &mut FinderPatterns) -> FinderPatternSets {
     patterns.sort_by_key(|p| p.size);
 
     // Each candidate with its deviation from a right isosceles triangle.
@@ -446,7 +446,7 @@ fn locate_alignment_pattern(image: &BitMatrix, module_size: i32, estimate: Point
     None
 }
 
-pub fn read_version(
+pub(crate) fn read_version(
     image: &BitMatrix,
     dimension: usize,
     mod2_pix: PerspectiveTransform,
@@ -487,7 +487,7 @@ fn module_dimension(dimension: i32) -> Result<usize> {
     usize::try_from(dimension).with_context(|| Error::not_found("QR pattern was not detected"))
 }
 
-pub fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<DetectorResult> {
+pub(crate) fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<DetectorResult> {
     let top = estimate_dimension(image, fp.tl, fp.tr).ok();
     let left = estimate_dimension(image, fp.tl, fp.bl).ok();
 

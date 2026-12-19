@@ -13,8 +13,8 @@ use crate::{
 };
 
 /// Pyramid downscale threshold and factor used by try-harder QR scanning.
-pub const PYRAMID_DOWNSCALE_THRESHOLD: usize = 500;
-pub const PYRAMID_DOWNSCALE_FACTOR: usize = 3;
+pub(crate) const PYRAMID_DOWNSCALE_THRESHOLD: usize = 500;
+pub(crate) const PYRAMID_DOWNSCALE_FACTOR: usize = 3;
 
 /// Per-symbol output from the QR decode pipeline: payload bytes plus the
 /// metadata extracted from the QR symbol (version, EC level, mask, the data
@@ -93,7 +93,7 @@ pub fn rgba_to_luma(rgba: &[u8], width: usize, height: usize) -> Result<Vec<u8>>
 
 /// decode on `bitmap` once, then optionally flip the BitMatrix in place and
 /// retry when no result was found.
-pub fn decode_with_optional_invert<B: Binarizer>(
+pub(crate) fn decode_with_optional_invert<B: Binarizer>(
     bitmap: &mut BinaryBitmap<B>,
     hints: &DecodeHints,
     max_number_of_symbols: usize,
@@ -115,7 +115,7 @@ pub fn decode_with_optional_invert<B: Binarizer>(
 }
 
 /// Try one resolution and close-pass combination using the selected binarizer.
-pub fn decode_one_layer(
+pub(crate) fn decode_one_layer(
     source: Luma8LuminanceSource<'_>,
     hints: &DecodeHints,
     use_hybrid_binarizer: bool,

@@ -22,20 +22,20 @@ const BASE_BITS: usize = super::BIT_FIELD_BASE_BITS;
 type Bits = BitVec<BaseType, Lsb0>;
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct BitArray {
+pub(crate) struct BitArray {
     bits: Bits,
     read_offset: usize,
 }
 
 impl BitArray {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             bits: Bits::new(),
             read_offset: 0,
         }
     }
 
-    pub fn with_size(size: usize) -> Self {
+    pub(crate) fn with_size(size: usize) -> Self {
         let mut bits = Bits::new();
         bits.resize(size, false);
         Self {
@@ -44,128 +44,23 @@ impl BitArray {
         }
     }
 
-    pub fn with_capacity(size: usize) -> Self {
-        Self {
-            bits: Bits::with_capacity(size),
-            read_offset: 0,
-        }
-    }
-
-    /// Builds a bit array from pre-packed test words, truncating to `size` bits.
-    #[cfg(test)]
-    pub fn with_initial_values(bits: Vec<BaseType>, size: usize) -> Self {
-        let mut bv = Bits::from_vec(bits);
-        bv.truncate(size);
-        Self {
-            bits: bv,
-            read_offset: 0,
-        }
-    }
-
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.bits.len()
-    }
-
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.bits.is_empty()
-    }
-
-    pub fn byte_len(&self) -> usize {
+    pub(crate) fn byte_len(&self) -> usize {
         self.bits.len().div_ceil(8)
     }
 
-    pub fn get(&self, i: usize) -> bool {
-        self.bits[i]
-    }
-
-    pub fn try_get(&self, i: usize) -> Option<bool> {
-        self.bits.get(i).map(|b| *b)
-    }
-
-    pub fn set(&mut self, i: usize) {
+    pub(crate) fn set(&mut self, i: usize) {
         self.bits.set(i, true);
-    }
-
-    pub fn unset(&mut self, i: usize) {
-        self.bits.set(i, false);
-    }
-
-    pub fn flip(&mut self, i: usize) {
-        let v = self.bits[i];
-        self.bits.set(i, !v);
-    }
-
-    pub fn next_set(&self, from: usize) -> usize {
-        let size = self.bits.len();
-        if from >= size {
-            return size;
-        }
-        self.bits[from..]
-            .first_one()
-            .map(|i| from + i)
-            .unwrap_or(size)
-    }
-
-    pub fn next_unset(&self, from: usize) -> usize {
-        let size = self.bits.len();
-        if from >= size {
-            return size;
-        }
-        self.bits[from..]
-            .first_zero()
-            .map(|i| from + i)
-            .unwrap_or(size)
     }
 
     /// Sets a block of `BASE_BITS` bits at the word containing bit `i`.
     /// The least-significant bit of `new_bits` corresponds to bit `(i / BASE_BITS) * BASE_BITS`.
-    pub fn set_bulk(&mut self, i: usize, new_bits: BaseType) {
+    pub(crate) fn set_bulk(&mut self, i: usize, new_bits: BaseType) {
         self.bits.as_raw_mut_slice()[i / BASE_BITS] = new_bits;
-    }
-
-    pub fn set_range(&mut self, start: usize, end: usize) -> Result<()> {
-        let len = self.bits.len();
-        ensure!(
-            end >= start && end <= len,
-            Error::invalid_argument(format!(
-                "set_range: start={start}, end={end} out of range for bit array of length {len}"
-            ))
-        );
-        if end == start {
-            return Ok(());
-        }
-        self.bits[start..end].fill(true);
-        Ok(())
-    }
-
-    pub fn clear(&mut self) {
-        self.bits.fill(false);
-    }
-
-    pub fn is_range(&self, start: usize, end: usize, value: bool) -> Result<bool> {
-        let len = self.bits.len();
-        ensure!(
-            end >= start && end <= len,
-            Error::invalid_argument(format!(
-                "is_range: start={start}, end={end} out of range for bit array of length {len}"
-            ))
-        );
-        if end == start {
-            return Ok(true);
-        }
-        let slice = &self.bits[start..end];
-        Ok(if value { slice.all() } else { slice.not_any() })
-    }
-
-    pub fn append_bit(&mut self, bit: bool) {
-        self.bits.push(bit);
     }
 
     /// Appends the least-significant `num_bits` of `value`, from most-significant to
     /// least-significant. For example, appending 6 bits from 0x1E appends 0,1,1,1,1,0.
-    pub fn append_bits(&mut self, value: BaseType, num_bits: usize) -> Result<()> {
+    pub(crate) fn append_bits(&mut self, value: BaseType, num_bits: usize) -> Result<()> {
         ensure!(
             num_bits <= BASE_BITS,
             Error::invalid_argument(format!("num bits must be between 0 and {}", BaseType::BITS))
@@ -176,30 +71,15 @@ impl BitArray {
         Ok(())
     }
 
-    pub fn append_bit_array(&mut self, other: BitArray) {
-        self.append_bit_array_ref(&other)
-    }
-
-    pub fn append_bit_array_ref(&mut self, other: &BitArray) {
-        self.bits.extend_from_bitslice(&other.bits);
-    }
-
-    pub fn xor(&mut self, other: &BitArray) -> Result<()> {
-        ensure!(
-            self.bits.len() == other.bits.len(),
-            Error::invalid_argument(format!(
-                "xor: bit array sizes differ (self={}, other={})",
-                self.bits.len(),
-                other.bits.len(),
-            ))
-        );
-        self.bits ^= &other.bits;
-        Ok(())
-    }
-
     /// Writes `num_bytes` bytes starting at `bit_offset` into `array` at `offset`. Bytes are
     /// most-significant-bit first.
-    pub fn to_bytes(&self, bit_offset: usize, array: &mut [u8], offset: usize, num_bytes: usize) {
+    pub(crate) fn to_bytes(
+        &self,
+        bit_offset: usize,
+        array: &mut [u8],
+        offset: usize,
+        num_bytes: usize,
+    ) {
         let mut bit_offset = bit_offset;
         for i in 0..num_bytes {
             let mut the_byte: u8 = 0;
@@ -211,14 +91,6 @@ impl BitArray {
             }
             array[offset + i] = the_byte;
         }
-    }
-
-    pub fn words(&self) -> &[BaseType] {
-        self.bits.as_raw_slice()
-    }
-
-    pub fn reverse(&mut self) {
-        self.bits.reverse();
     }
 }
 
@@ -345,28 +217,5 @@ impl std::io::Seek for BitArray {
         }
         self.read_offset = target as usize;
         Ok(target as u64)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{BASE_BITS, BitArray};
-
-    #[test]
-    fn vec_u8_round_trips_through_bit_array() {
-        let bytes = [0b1000_0001, 0b0101_1010, 0];
-        let bits = BitArray::from(bytes.to_vec());
-
-        assert_eq!(bits.len(), bytes.len() * 8);
-        assert_eq!(Vec::<u8>::from(bits), bytes);
-    }
-
-    #[test]
-    fn set_bulk_stores_new_bits_without_shifting() {
-        let mut bits = BitArray::with_size(BASE_BITS * 2);
-
-        bits.set_bulk(5, 0b101);
-
-        assert_eq!(bits.words()[0], 0b101);
     }
 }

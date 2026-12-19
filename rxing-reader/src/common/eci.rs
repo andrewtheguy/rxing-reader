@@ -47,7 +47,7 @@ pub enum Eci {
 }
 
 impl Eci {
-    pub const fn assignment_number(self) -> Option<u32> {
+    pub(crate) const fn assignment_number(self) -> Option<u32> {
         match self {
             Eci::Unknown => None,
             Eci::Cp437 => Some(2),

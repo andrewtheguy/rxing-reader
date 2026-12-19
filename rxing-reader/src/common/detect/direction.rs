@@ -1,11 +1,11 @@
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
-pub enum Direction {
+pub(crate) enum Direction {
     Left,
     Right,
 }
 
 impl Direction {
-    pub const fn sign(self) -> i32 {
+    pub(crate) const fn sign(self) -> i32 {
         match self {
             Self::Left => -1,
             Self::Right => 1,

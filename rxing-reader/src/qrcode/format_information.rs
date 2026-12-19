@@ -20,7 +20,7 @@ use crate::Error;
 
 use super::ErrorCorrectionLevel;
 
-pub const FORMAT_INFO_MASK_QR: u16 = 0x5412;
+pub(crate) const FORMAT_INFO_MASK_QR: u16 = 0x5412;
 const FORMAT_INFO_BITS: u32 = 15;
 const FORMAT_INFO_DATA_SHIFT: u16 = 10;
 const FORMAT_INFO_ERROR_CORRECTION_SHIFT: u8 = 3;
@@ -28,7 +28,7 @@ const FORMAT_INFO_DATA_MASK: u8 = 0x07;
 const MAX_FORMAT_INFO_ERRORS: u32 = 3;
 
 #[derive(Hash, Eq, PartialEq, Debug, Clone, Copy)]
-pub enum DataMask {
+pub(crate) enum DataMask {
     Pattern000,
     Pattern001,
     Pattern010,
@@ -40,7 +40,7 @@ pub enum DataMask {
 }
 
 impl DataMask {
-    pub fn is_masked(self, x: usize, y: usize) -> bool {
+    pub(crate) fn is_masked(self, x: usize, y: usize) -> bool {
         match self {
             DataMask::Pattern000 => (y + x).is_multiple_of(2),
             DataMask::Pattern001 => y.is_multiple_of(2),
@@ -126,17 +126,17 @@ struct FormatInfoCandidate {
 /// See DataMask.
 /// See ErrorCorrectionLevel.
 #[derive(Hash, Eq, PartialEq, Debug)]
-pub struct FormatInformation {
-    pub hamming_distance: u32,
-    pub error_correction_level: ErrorCorrectionLevel,
-    pub data_mask: DataMask,
-    pub is_mirrored: bool,
+pub(crate) struct FormatInformation {
+    pub(crate) hamming_distance: u32,
+    pub(crate) error_correction_level: ErrorCorrectionLevel,
+    pub(crate) data_mask: DataMask,
+    pub(crate) is_mirrored: bool,
 }
 
 impl FormatInformation {
     /// - `format_info_bits1`: format info indicator, with mask still applied
     /// - `format_info_bits2`: second copy of same info; both are checked at the same time to establish best match
-    pub fn decode_qr(format_info_bits1: u16, format_info_bits2: u16) -> Result<Self> {
+    pub(crate) fn decode_qr(format_info_bits1: u16, format_info_bits2: u16) -> Result<Self> {
         // Mask out the Dark Module for mirrored and non-mirrored cases.
         let mirrored_format_info_bits2 = Self::mirror_bits(
             ((format_info_bits2 >> 1) & 0b111111110000000) | (format_info_bits2 & 0b1111111),
@@ -177,7 +177,7 @@ impl FormatInformation {
     }
 
     #[inline(always)]
-    pub fn mirror_bits(bits: u16) -> u16 {
+    pub(crate) fn mirror_bits(bits: u16) -> u16 {
         bits.reverse_bits() >> (u16::BITS - FORMAT_INFO_BITS)
     }
 

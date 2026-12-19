@@ -26,7 +26,7 @@ use crate::Error;
 ///
 /// `BitSource` borrows immutable input bytes and stores read position, so use
 /// one instance per independent bit stream.
-pub struct BitSource<'a> {
+pub(crate) struct BitSource<'a> {
     bytes: &'a [u8],
     byte_offset: usize,
     bit_offset: usize,
@@ -35,7 +35,7 @@ pub struct BitSource<'a> {
 impl<'a> BitSource<'a> {
     /// - `bytes`: bytes from which this will read bits. Bits will be read from the first byte first.
     ///   Bits are read within a byte from most-significant to least-significant bit.
-    pub const fn new(bytes: &'a [u8]) -> Self {
+    pub(crate) const fn new(bytes: &'a [u8]) -> Self {
         BitSource {
             bytes,
             byte_offset: 0,
@@ -49,7 +49,7 @@ impl<'a> BitSource<'a> {
     ///
     /// Returns an invalid-argument error if `num_bits` is outside `1..=32` or
     /// more bits are requested than remain available.
-    pub fn read_bits(&mut self, num_bits: usize) -> Result<u32> {
+    pub(crate) fn read_bits(&mut self, num_bits: usize) -> Result<u32> {
         let available_bits = self.available();
         if !(1..=32).contains(&num_bits) || num_bits > available_bits {
             let mut message = format!("invalid num_bits: {num_bits}; expected 1..=32");
@@ -100,7 +100,7 @@ impl<'a> BitSource<'a> {
         Ok(result)
     }
 
-    pub fn peek_bits(&self, num_bits: usize) -> Result<u32> {
+    pub(crate) fn peek_bits(&self, num_bits: usize) -> Result<u32> {
         let available_bits = self.available();
         if !(1..=32).contains(&num_bits) || num_bits > available_bits {
             let mut message = format!("invalid num_bits: {num_bits}; expected 1..=32");
@@ -153,7 +153,7 @@ impl<'a> BitSource<'a> {
     }
 
     /// Returns number of bits that can be read successfully.
-    pub fn available(&self) -> usize {
+    pub(crate) fn available(&self) -> usize {
         8 * (self.bytes.len() - self.byte_offset) - self.bit_offset
     }
 }

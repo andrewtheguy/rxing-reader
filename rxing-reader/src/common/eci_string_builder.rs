@@ -14,46 +14,35 @@
  * limitations under the License.
  */
 
-use std::{
-    collections::HashSet,
-    fmt::{self},
-};
+use std::collections::HashSet;
 
-use super::{CharacterSet, Eci, string_utils};
+use super::{CharacterSet, Eci};
 
 /// Builds decoded text from byte ranges annotated with ECI character sets.
 #[derive(Default, PartialEq, Eq, Debug, Clone)]
-pub struct ECIStringBuilder {
-    pub has_eci: bool,
-    eci_result: Option<String>,
+pub(crate) struct ECIStringBuilder {
+    pub(crate) has_eci: bool,
     bytes: Vec<u8>,
     pub(crate) eci_positions: Vec<(Eci, usize, usize)>, // (Eci, start, end)
-    pub symbology: SymbologyIdentifier,
+    pub(crate) symbology: SymbologyIdentifier,
     eci_list: HashSet<Eci>,
 }
 
 impl ECIStringBuilder {
-    pub fn into_bytes(self) -> Vec<u8> {
+    pub(crate) fn into_bytes(self) -> Vec<u8> {
         self.bytes
     }
 
     /// Appends one raw byte.
-    pub fn append_byte(&mut self, value: u8) {
-        self.eci_result = None;
+    pub(crate) fn append_byte(&mut self, value: u8) {
         self.bytes.push(value)
     }
 
-    pub fn append_bytes(&mut self, value: &[u8]) {
-        self.eci_result = None;
-        self.bytes.extend_from_slice(value)
-    }
-
     /// Appends the UTF-8 bytes for `value`.
-    pub fn append_string(&mut self, value: &str) {
+    pub(crate) fn append_string(&mut self, value: &str) {
         if !value.is_ascii() {
             self.append_eci(Eci::UTF8);
         }
-        self.eci_result = None;
         self.bytes.extend_from_slice(value.as_bytes());
     }
 
@@ -61,9 +50,7 @@ impl ECIStringBuilder {
     ///
     /// Bytes appended after this call are decoded with `eci` until another ECI
     /// designator is appended.
-    pub fn append_eci(&mut self, eci: Eci) {
-        self.eci_result = None;
-
+    pub(crate) fn append_eci(&mut self, eci: Eci) {
         if !self.has_eci && eci != Eci::ISO8859_1 {
             self.has_eci = true;
         }
@@ -88,7 +75,7 @@ impl ECIStringBuilder {
     ///
     /// When `is_eci` is `true`, the range came from an explicit ECI marker in
     /// the symbol; otherwise it is an internal decoder hint.
-    pub fn switch_encoding(&mut self, charset: CharacterSet, is_eci: bool) {
+    pub(crate) fn switch_encoding(&mut self, charset: CharacterSet, is_eci: bool) {
         if is_eci && !self.has_eci {
             self.eci_positions.clear();
         }
@@ -104,96 +91,14 @@ impl ECIStringBuilder {
         self.has_eci |= is_eci;
     }
 
-    /// Decodes the buffered bytes using their ECI ranges.
-    pub fn encode_current_bytes_if_any(&self) -> String {
-        let mut encoded_string = String::with_capacity(self.bytes.len());
-        // First encode the first set
-        let (_eci, end, _) =
-            *self
-                .eci_positions
-                .first()
-                .unwrap_or(&(Eci::ISO8859_1, self.bytes.len(), 0));
-
-        encoded_string.push_str(
-            &Self::encode_segment(&self.bytes[0..end], Eci::ISO8859_1).unwrap_or_default(),
-        );
-
-        if end == self.bytes.len() {
-            return encoded_string;
-        }
-
-        // If there are more sets, encode each of them in turn
-        for (eci, eci_start, eci_end) in &self.eci_positions {
-            let end = if *eci_end == 0 {
-                self.bytes.len()
-            } else {
-                *eci_end
-            };
-            encoded_string.push_str(
-                &Self::encode_segment(&self.bytes[*eci_start..end], *eci).unwrap_or_default(),
-            );
-        }
-
-        // Return the result
-        encoded_string
-    }
-
-    fn encode_segment(bytes: &[u8], eci: Eci) -> Option<String> {
-        let mut not_encoded_yet = true;
-        let mut encoded_string = String::with_capacity(bytes.len());
-        if ![Eci::Binary, Eci::Unknown].contains(&eci) {
-            if eci == Eci::UTF8 {
-                if !bytes.is_empty() {
-                    encoded_string.push_str(&CharacterSet::UTF8.decode(bytes).ok()?);
-                    not_encoded_yet = false;
-                } else {
-                    return None;
-                }
-            } else if !bytes.is_empty() {
-                encoded_string.push_str(&CharacterSet::from(eci).decode(bytes).ok()?);
-                not_encoded_yet = false;
-            } else {
-                return None;
-            }
-        } else if eci == Eci::Unknown
-            && let Some(found_encoding) = string_utils::guess_charset(bytes)
-            && let Ok(found_encoded_str) = found_encoding.decode(bytes)
-        {
-            encoded_string.push_str(&found_encoded_str);
-            not_encoded_yet = false;
-        }
-
-        if not_encoded_yet {
-            for byte in bytes {
-                encoded_string.push(char::from(*byte))
-            }
-        }
-
-        if encoded_string.is_empty() {
-            None
-        } else {
-            Some(encoded_string)
-        }
-    }
-
     /// Reserves capacity for at least `additional` more bytes.
-    pub fn reserve(&mut self, additional: usize) {
+    pub(crate) fn reserve(&mut self, additional: usize) {
         self.bytes.reserve(additional);
     }
 
     /// Returns `true` when no bytes have been appended.
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.bytes.is_empty()
-    }
-}
-
-impl fmt::Display for ECIStringBuilder {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if let Some(res) = &self.eci_result {
-            write!(f, "{res}")
-        } else {
-            write!(f, "{}", self.encode_current_bytes_if_any())
-        }
     }
 }
 
@@ -232,20 +137,5 @@ impl Default for SymbologyIdentifier {
             eci_modifier_offset: 0,
             ai_flag: AIFlag::None,
         }
-    }
-}
-
-impl std::io::Write for ECIStringBuilder {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        if buf.len() == 1 {
-            self.append_byte(buf[0]);
-        } else {
-            self.append_bytes(buf);
-        }
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
     }
 }

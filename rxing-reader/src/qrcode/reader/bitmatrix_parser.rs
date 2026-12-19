@@ -23,7 +23,7 @@ fn module_bit(bit_matrix: &BitMatrix, x: usize, y: usize, mirrored: bool) -> boo
     }
 }
 
-pub fn read_version(bit_matrix: &BitMatrix) -> Result<VersionRef> {
+pub(crate) fn read_version(bit_matrix: &BitMatrix) -> Result<VersionRef> {
     let number = Version::number_from_matrix(bit_matrix).with_context(|| {
         Error::invalid_format(format!(
             "QR data is malformed: matrix size {}x{} is not a valid QR size",
@@ -35,7 +35,7 @@ pub fn read_version(bit_matrix: &BitMatrix) -> Result<VersionRef> {
     Version::for_number(number).context("resolving QR version from matrix size")
 }
 
-pub fn read_format_information(bit_matrix: &BitMatrix) -> Result<FormatInformation> {
+pub(crate) fn read_format_information(bit_matrix: &BitMatrix) -> Result<FormatInformation> {
     // Read top-left format info bits
     let mut format_info_bits1: u16 = 0;
     for x in 0..6 {
@@ -65,7 +65,7 @@ pub fn read_format_information(bit_matrix: &BitMatrix) -> Result<FormatInformati
     FormatInformation::decode_qr(format_info_bits1, format_info_bits2)
 }
 
-pub fn read_codewords(
+pub(crate) fn read_codewords(
     bit_matrix: &BitMatrix,
     version: VersionRef,
     format_info: &FormatInformation,

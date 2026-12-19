@@ -24,9 +24,9 @@ use super::ErrorCorrectionLevel;
 
 use once_cell::sync::Lazy;
 
-pub type VersionRef = &'static Version;
+pub(crate) type VersionRef = &'static Version;
 
-pub static VERSIONS: Lazy<Box<[Version]>> = Lazy::new(Version::build_versions);
+pub(crate) static VERSIONS: Lazy<Box<[Version]>> = Lazy::new(Version::build_versions);
 
 const MIN_VERSION_NUMBER: u32 = 1;
 const MAX_VERSION_NUMBER: u32 = 40;
@@ -40,7 +40,7 @@ const MAX_VERSION_INFO_ERRORS: u32 = 3;
 
 /// See ISO 18004:2006 Annex D.
 /// Element i represents the raw version bits that specify version i + 7
-pub const VERSION_DECODE_INFO: [u32; 34] = [
+pub(crate) const VERSION_DECODE_INFO: [u32; 34] = [
     0x07C94, 0x085BC, 0x09A99, 0x0A4D3, 0x0BBF6, 0x0C762, 0x0D847, 0x0E60D, 0x0F928, 0x10B78,
     0x1145D, 0x12A17, 0x13532, 0x149A6, 0x15683, 0x168C9, 0x177EC, 0x18EC4, 0x191E1, 0x1AFAB,
     0x1B08E, 0x1CC1A, 0x1D33F, 0x1ED75, 0x1F250, 0x209D5, 0x216F0, 0x228BA, 0x2379F, 0x24B0B,
@@ -49,7 +49,7 @@ pub const VERSION_DECODE_INFO: [u32; 34] = [
 
 /// See ISO 18004:2006 Annex D
 #[derive(Debug)]
-pub struct Version {
+pub(crate) struct Version {
     version_number: u32,
     alignment_pattern_centers: Box<[usize]>,
     ec_blocks: Box<[ECBlocks]>,
@@ -76,23 +76,23 @@ impl Version {
         }
     }
 
-    pub const fn number(&self) -> u32 {
+    pub(crate) const fn number(&self) -> u32 {
         self.version_number
     }
 
-    pub const fn alignment_pattern_centers(&self) -> &[usize] {
+    pub(crate) const fn alignment_pattern_centers(&self) -> &[usize] {
         &self.alignment_pattern_centers
     }
 
-    pub const fn total_codewords(&self) -> usize {
+    pub(crate) const fn total_codewords(&self) -> usize {
         self.total_codewords
     }
 
-    pub fn dimension(&self) -> usize {
+    pub(crate) fn dimension(&self) -> usize {
         Self::dimension_for_number(self.version_number)
     }
 
-    pub fn ec_blocks_for_level(&self, ec_level: ErrorCorrectionLevel) -> Result<&ECBlocks> {
+    pub(crate) fn ec_blocks_for_level(&self, ec_level: ErrorCorrectionLevel) -> Result<&ECBlocks> {
         self.ec_blocks
             .get(ec_level.ec_blocks_index())
             .with_context(|| {
@@ -104,24 +104,7 @@ impl Version {
             })
     }
 
-    /// Deduces version information purely from QR Code dimensions.
-    ///
-    /// - `dimension`: dimension in modules
-    ///
-    /// Returns Version for a QR Code of that dimension.
-    /// Version 1 has dimension 21. Returns an invalid-format error if
-    /// dimension is less than 21 or (dimension - 1) % 4 != 0.
-    pub fn provisional_for_dimension(dimension: usize) -> Result<VersionRef> {
-        ensure!(
-            dimension % DIMENSION_STEP == DIMENSION_REMAINDER && dimension >= MIN_DIMENSION,
-            Error::invalid_format(format!(
-                "QR dimension {dimension} is invalid (expected >= 21 and (dimension - 1) % 4 == 0)"
-            ))
-        );
-        Self::for_number(((dimension - DIMENSION_VERSION_OFFSET) / DIMENSION_STEP) as u32)
-    }
-
-    pub fn for_number(version_number: u32) -> Result<VersionRef> {
+    pub(crate) fn for_number(version_number: u32) -> Result<VersionRef> {
         ensure!(
             (MIN_VERSION_NUMBER..=MAX_VERSION_NUMBER).contains(&version_number),
             Error::invalid_argument(format!(
@@ -132,11 +115,13 @@ impl Version {
         Ok(&VERSIONS[version_index])
     }
 
-    pub const fn dimension_for_number(version_number: u32) -> usize {
+    pub(crate) const fn dimension_for_number(version_number: u32) -> usize {
         DIMENSION_VERSION_OFFSET + DIMENSION_STEP * version_number as usize
     }
 
-    pub fn decode_version_information_pair(version_bits: [Option<u32>; 2]) -> Result<VersionRef> {
+    pub(crate) fn decode_version_information_pair(
+        version_bits: [Option<u32>; 2],
+    ) -> Result<VersionRef> {
         let mut best_difference = u32::MAX;
         let mut best_version = None;
         for (i, target_version) in VERSION_DECODE_INFO.into_iter().enumerate() {
@@ -167,17 +152,17 @@ impl Version {
             && width % DIMENSION_STEP == DIMENSION_REMAINDER
     }
 
-    pub fn has_valid_size(matrix: &BitMatrix) -> bool {
+    pub(crate) fn has_valid_size(matrix: &BitMatrix) -> bool {
         Self::is_valid_dimensions(matrix.width(), matrix.height())
     }
 
-    pub fn number_from_matrix(bit_matrix: &BitMatrix) -> Option<u32> {
+    pub(crate) fn number_from_matrix(bit_matrix: &BitMatrix) -> Option<u32> {
         Self::is_valid_dimensions(bit_matrix.width(), bit_matrix.height())
             .then_some(((bit_matrix.width() - DIMENSION_VERSION_OFFSET) / DIMENSION_STEP) as u32)
     }
 
     /// See ISO 18004:2006 Annex E
-    pub fn build_function_pattern(&self) -> Result<BitMatrix> {
+    pub(crate) fn build_function_pattern(&self) -> Result<BitMatrix> {
         let dimension = self.dimension();
         let mut bit_matrix = BitMatrix::with_single_dimension(dimension)
             .context("building QR function-pattern matrix")?;
@@ -245,36 +230,24 @@ impl fmt::Display for Version {
 /// each set of blocks. It also holds the number of error-correction codewords per block since it
 /// will be the same across all blocks within one version.
 #[derive(Debug, Clone)]
-pub struct ECBlocks {
+pub(crate) struct ECBlocks {
     ec_codewords_per_block: usize,
     ec_blocks: Box<[Ecb]>,
 }
 
 impl ECBlocks {
-    pub const fn new(ec_codewords_per_block: usize, ec_blocks: Box<[Ecb]>) -> Self {
+    pub(crate) const fn new(ec_codewords_per_block: usize, ec_blocks: Box<[Ecb]>) -> Self {
         Self {
             ec_codewords_per_block,
             ec_blocks,
         }
     }
 
-    pub const fn ec_codewords_per_block(&self) -> usize {
+    pub(crate) const fn ec_codewords_per_block(&self) -> usize {
         self.ec_codewords_per_block
     }
 
-    pub fn num_blocks(&self) -> usize {
-        let mut total = 0;
-        for ec_block in self.ec_blocks.iter() {
-            total += ec_block.count();
-        }
-        total
-    }
-
-    pub fn total_ec_codewords(&self) -> usize {
-        self.ec_codewords_per_block * self.num_blocks()
-    }
-
-    pub fn blocks(&self) -> &[Ecb] {
+    pub(crate) fn blocks(&self) -> &[Ecb] {
         &self.ec_blocks
     }
 }
@@ -283,24 +256,24 @@ impl ECBlocks {
 /// This includes the number of data codewords, and the number of times a block with these
 /// parameters is used consecutively in the QR code version's format.
 #[derive(Debug, Clone, Copy)]
-pub struct Ecb {
+pub(crate) struct Ecb {
     count: usize,
     data_codewords: usize,
 }
 
 impl Ecb {
-    pub const fn new(count: usize, data_codewords: usize) -> Self {
+    pub(crate) const fn new(count: usize, data_codewords: usize) -> Self {
         Self {
             count,
             data_codewords,
         }
     }
 
-    pub const fn count(&self) -> usize {
+    pub(crate) const fn count(&self) -> usize {
         self.count
     }
 
-    pub const fn data_codewords(&self) -> usize {
+    pub(crate) const fn data_codewords(&self) -> usize {
         self.data_codewords
     }
 }

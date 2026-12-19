@@ -12,7 +12,7 @@ use super::{
     RegressionLineTrait, intersect, update_min_max, update_min_max_float,
 };
 
-pub fn read_symmetric_pattern<const N: usize, Cursor: BitMatrixCursorTrait>(
+pub(crate) fn read_symmetric_pattern<const N: usize, Cursor: BitMatrixCursorTrait>(
     cur: &mut Cursor,
     range: i32,
 ) -> Option<Pattern<N>> {
@@ -47,7 +47,7 @@ pub fn read_symmetric_pattern<const N: usize, Cursor: BitMatrixCursorTrait>(
 }
 
 // default for RELAXED_THRESHOLD should be false
-pub fn check_symmetric_pattern<
+pub(crate) fn check_symmetric_pattern<
     const E2E: bool,
     const LEN: usize,
     const SUM: usize,
@@ -117,7 +117,7 @@ pub fn check_symmetric_pattern<
     res.into_iter().sum::<PatternType>() as i32
 }
 
-pub fn average_edge_pixels<T: BitMatrixCursorTrait>(
+pub(crate) fn average_edge_pixels<T: BitMatrixCursorTrait>(
     cur: &mut T,
     range: i32,
     num_of_edges: u32,
@@ -134,7 +134,7 @@ pub fn average_edge_pixels<T: BitMatrixCursorTrait>(
     Some(sum / (2 * num_of_edges) as f32)
 }
 
-pub fn center_of_double_cross(
+pub(crate) fn center_of_double_cross(
     image: &BitMatrix,
     center: Point,
     range: i32,
@@ -158,7 +158,7 @@ pub fn center_of_double_cross(
     Some(sum / 8.0)
 }
 
-pub fn center_of_ring(
+pub(crate) fn center_of_ring(
     image: &BitMatrix,
     center: Point,
     range: i32,
@@ -221,7 +221,7 @@ pub fn center_of_ring(
     Some(sum / n as f32)
 }
 
-pub fn center_of_rings(
+pub(crate) fn center_of_rings(
     image: &BitMatrix,
     center: Point,
     range: i32,
@@ -248,7 +248,7 @@ pub fn center_of_rings(
     Some(sum / n as f32)
 }
 
-pub fn collect_ring_points(
+pub(crate) fn collect_ring_points(
     image: &BitMatrix,
     center: Point,
     range: i32,
@@ -307,7 +307,10 @@ pub fn collect_ring_points(
     points
 }
 
-pub fn fit_quadrilateral_to_points(center: Point, points: &mut [Point]) -> Option<Quadrilateral> {
+pub(crate) fn fit_quadrilateral_to_points(
+    center: Point,
+    points: &mut [Point],
+) -> Option<Quadrilateral> {
     // rotate points such that the first one is the furthest away from the center (hence, a corner)
     let max_by_pred = |a: &&Point, b: &&Point| {
         let da = Point::distance(**a, center);
@@ -413,7 +416,7 @@ pub fn fit_quadrilateral_to_points(center: Point, points: &mut [Point]) -> Optio
     Some(res)
 }
 
-pub fn quadrilateral_is_plausible_square(q: &Quadrilateral, line_index: usize) -> bool {
+pub(crate) fn quadrilateral_is_plausible_square(q: &Quadrilateral, line_index: usize) -> bool {
     let mut min_side_length;
 
     min_side_length = Point::distance(q[0], q[3]) as f64;
@@ -430,7 +433,7 @@ pub fn quadrilateral_is_plausible_square(q: &Quadrilateral, line_index: usize) -
     min_side_length >= (line_index * 2) as f64 && min_side_length > max_side_length / 3.0
 }
 
-pub fn fit_square_to_points(
+pub(crate) fn fit_square_to_points(
     image: &BitMatrix,
     center: Point,
     range: i32,
@@ -450,7 +453,7 @@ pub fn fit_square_to_points(
     Some(res)
 }
 
-pub fn find_concentric_pattern_corners(
+pub(crate) fn find_concentric_pattern_corners(
     image: &BitMatrix,
     center: Point,
     range: i32,
@@ -466,9 +469,9 @@ pub fn find_concentric_pattern_corners(
 }
 
 #[derive(Default, Copy, Clone, PartialEq, Debug)]
-pub struct ConcentricPattern {
-    pub p: Point,
-    pub size: i32,
+pub(crate) struct ConcentricPattern {
+    pub(crate) p: Point,
+    pub(crate) size: i32,
 }
 
 impl std::ops::Sub for ConcentricPattern {
@@ -502,20 +505,20 @@ impl From<Point> for ConcentricPattern {
 }
 
 impl ConcentricPattern {
-    pub fn dot(self, other: ConcentricPattern) -> f32 {
+    pub(crate) fn dot(self, other: ConcentricPattern) -> f32 {
         Point::dot(self.p, other.p)
     }
 
-    pub fn cross(self, other: ConcentricPattern) -> f32 {
+    pub(crate) fn cross(self, other: ConcentricPattern) -> f32 {
         Point::cross(self.p, other.p)
     }
 
-    pub fn distance(self, other: ConcentricPattern) -> f32 {
+    pub(crate) fn distance(self, other: ConcentricPattern) -> f32 {
         Point::distance(self.p, other.p)
     }
 }
 
-pub fn locate_concentric_pattern<const E2E: bool, const LEN: usize, const SUM: usize>(
+pub(crate) fn locate_concentric_pattern<const E2E: bool, const LEN: usize, const SUM: usize>(
     image: &BitMatrix,
     pattern: &Pattern<LEN>,
     center: Point,
@@ -569,7 +572,7 @@ pub fn locate_concentric_pattern<const E2E: bool, const LEN: usize, const SUM: u
     })
 }
 
-pub fn finetune_concentric_pattern_center(
+pub(crate) fn finetune_concentric_pattern_center(
     image: &BitMatrix,
     center: Point,
     range: i32,

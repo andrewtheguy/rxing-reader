@@ -5,15 +5,15 @@ use std::hash::Hash;
 /// Encapsulates a point of interest in an image containing a QR symbol. Typically, this
 /// would be the location of a finder pattern or a symbol corner, for example.
 #[derive(Debug, Clone, Copy, Default, Hash, PartialEq, PartialOrd)]
-pub struct PointT<T> {
-    pub x: T,
-    pub y: T,
+pub(crate) struct PointT<T> {
+    pub(crate) x: T,
+    pub(crate) y: T,
 }
 
-pub type PointF = PointT<f32>;
-pub type PointI = PointT<i32>;
-pub type PointU = PointT<u32>;
-pub type Point = PointF;
+pub(crate) type PointF = PointT<f32>;
+pub(crate) type PointI = PointT<i32>;
+pub(crate) type PointU = PointT<u32>;
+pub(crate) type Point = PointF;
 
 impl From<Point> for PointI {
     fn from(val: Point) -> Self {
@@ -53,14 +53,14 @@ impl From<PointU> for Point {
 
 /// An alias for `Point::new`.
 #[inline]
-pub const fn point<T>(x: T, y: T) -> PointT<T>
+pub(crate) const fn point<T>(x: T, y: T) -> PointT<T>
 where
     T: Copy,
 {
     PointT::new(x, y)
 }
 #[inline]
-pub fn point_i<T: Into<i64>>(x: T, y: T) -> Point {
+pub(crate) fn point_i<T: Into<i64>>(x: T, y: T) -> Point {
     Point::new(x.into() as f32, y.into() as f32)
 }
 
@@ -70,10 +70,10 @@ impl<T> PointT<T>
 where
     T: Copy,
 {
-    pub const fn new(x: T, y: T) -> PointT<T> {
+    pub(crate) const fn new(x: T, y: T) -> PointT<T> {
         PointT { x, y }
     }
-    pub const fn with_single(x: T) -> Self {
+    pub(crate) const fn with_single(x: T) -> Self {
         Self { x, y: x }
     }
 }
@@ -244,63 +244,38 @@ where
     T: std::ops::Mul<Output = T> + std::ops::Sub<Output = T> + num::traits::real::Real,
     PointT<T>: std::ops::Div<T, Output = PointT<T>>,
 {
-    pub fn dot(self, p: Self) -> T {
+    pub(crate) fn dot(self, p: Self) -> T {
         self.x * p.x + self.y * p.y
     }
 
-    pub fn cross(self, p: Self) -> T {
+    pub(crate) fn cross(self, p: Self) -> T {
         self.x * p.y - p.x * self.y
     }
 
-    /// L1 norm
-    pub fn sum_abs_component(self) -> T {
-        self.x.abs() + self.y.abs()
-    }
-
     /// L2 norm
-    pub fn length(self) -> T {
+    pub(crate) fn length(self) -> T {
         self.x.hypot(self.y)
     }
 
     /// L-inf norm
-    pub fn max_abs_component(self) -> T {
+    pub(crate) fn max_abs_component(self) -> T {
         self.x.abs().max(self.y.abs())
     }
 
-    pub fn squared_distance(self, p: Self) -> T {
-        let diff = self - p;
-        diff.x * diff.x + diff.y * diff.y
-    }
-
-    pub fn distance(self, p: Self) -> T {
+    pub(crate) fn distance(self, p: Self) -> T {
         (self - p).length()
     }
 
-    pub fn abs(self) -> Self {
-        Self::new(self.x.abs(), self.y.abs())
-    }
-
-    pub fn fold<U, F: Fn(T, T) -> U>(self, f: F) -> U {
-        f(self.x, self.y)
-    }
-
-    pub fn middle(self, p: Self) -> Self
-    where
-        T: From<u8>,
-    {
-        (self + p) / 2.into()
-    }
-
-    pub fn normalized(self) -> Self {
+    pub(crate) fn normalized(self) -> Self {
         self / Self::length(self)
     }
 
-    pub fn bresenham_direction(self) -> Self {
+    pub(crate) fn bresenham_direction(self) -> Self {
         let m = Self::max_abs_component(self);
         if m == T::zero() { self } else { self / m }
     }
 
-    pub fn main_direction(self) -> Self
+    pub(crate) fn main_direction(self) -> Self
     where
         T: From<u8>,
     {
@@ -311,7 +286,7 @@ where
         }
     }
 
-    pub fn round(self) -> Self {
+    pub(crate) fn round(self) -> Self {
         Self {
             x: self.x.round(),
             y: self.y.round(),
@@ -322,23 +297,18 @@ where
     /// This is sort of the inverse operation of the PointI(PointF) conversion constructor.
     /// See also the documentation of the GridSampler API.
     #[inline(always)]
-    pub fn centered(self) -> PointT<f32>
+    pub(crate) fn centered(self) -> PointT<f32>
     where
         T: Into<f32>,
     {
         PointT::new(self.x.floor().into() + 0.5, self.y.floor().into() + 0.5)
     }
 
-    pub fn floor(self) -> Self {
+    pub(crate) fn floor(self) -> Self {
         Self {
             x: self.x.floor(),
             y: self.y.floor(),
         }
-    }
-
-    /// Returns the z component of the cross product between vectors BC and BA.
-    pub fn cross_product_z(a: PointT<T>, b: PointT<T>, c: PointT<T>) -> T {
-        ((c.x - b.x) * (a.y - b.y)) - ((c.y - b.y) * (a.x - b.x))
     }
 }
 
@@ -574,25 +544,9 @@ mod point_tests {
         let v2 = PointF::new(3.0, -1.0);
         assert_eq!(v1.dot(v2), 1.0);
         assert_eq!(v1.cross(v2), -7.0);
-        assert_eq!(v1.sum_abs_component(), 3.0);
         assert_eq!(v1.max_abs_component(), 2.0);
         assert!((v1.length() - (5.0f32).sqrt()).abs() < 1e-6);
-        // squared_distance / distance
-        assert_eq!(v1.squared_distance(v2), {
-            let d = v1 - v2;
-            d.x * d.x + d.y * d.y
-        });
-        assert!((v1.distance(v2) - (v1.squared_distance(v2).sqrt())).abs() < 1e-6);
-    }
-
-    #[test]
-    fn test_abs_fold_middle() {
-        let v = PointF::new(-3.2, 4.7);
-        assert_eq!(v.abs(), PointF::new(3.2, 4.7));
-        let prod = v.fold(|x, y| x * y);
-        assert!((prod + 3.2 * 4.7).abs() < 1e-6);
-        let m = PointF::new(1.0, 1.0).middle(PointF::new(3.0, 5.0));
-        assert_eq!(m, PointF::new(2.0, 3.0));
+        assert!((v1.distance(v2) - (4.0f32 + 9.0).sqrt()).abs() < 1e-6);
     }
 
     #[test]
@@ -622,15 +576,5 @@ mod point_tests {
         assert_eq!(v.round(), PointF::new(2.0, 4.0));
         assert_eq!(v.floor(), PointF::new(2.0, 3.0));
         assert_eq!(v.centered(), PointF::new(2.5, 3.5));
-    }
-
-    #[test]
-    fn test_cross_product_z() {
-        let a = PointF::new(0.0, 0.0);
-        let b = PointF::new(1.0, 0.0);
-        let c = PointF::new(1.0, 1.0);
-        assert_eq!(PointF::cross_product_z(a, b, c), 1.0);
-        // reversed order → -1
-        assert_eq!(PointF::cross_product_z(a, c, b), -1.0);
     }
 }

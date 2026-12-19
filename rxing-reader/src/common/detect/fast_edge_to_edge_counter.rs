@@ -4,7 +4,7 @@ use crate::{Error, common::BitMatrix};
 
 use super::BitMatrixCursorTrait;
 
-pub struct FastEdgeToEdgeCounter<'a> {
+pub(crate) struct FastEdgeToEdgeCounter<'a> {
     p: usize,
     stride: isize,
     steps_to_border: i32,
@@ -12,7 +12,7 @@ pub struct FastEdgeToEdgeCounter<'a> {
 }
 
 impl FastEdgeToEdgeCounter<'_> {
-    pub fn new<T: BitMatrixCursorTrait>(cur: &'_ T) -> Result<FastEdgeToEdgeCounter<'_>> {
+    pub(crate) fn new<T: BitMatrixCursorTrait>(cur: &'_ T) -> Result<FastEdgeToEdgeCounter<'_>> {
         let stride = cur.d().y as isize * cur.img().width() as isize + cur.d().x as isize;
         // Cursor positions use the BitMatrix row-major index. Keep row/column
         // signed until after the bounds check so negative rows do not mirror to
@@ -63,7 +63,7 @@ impl FastEdgeToEdgeCounter<'_> {
         })
     }
 
-    pub fn step_to_next_edge(&mut self, range: u32) -> u32 {
+    pub(crate) fn step_to_next_edge(&mut self, range: u32) -> u32 {
         let max_steps = std::cmp::min(self.steps_to_border, range as i32);
         let mut steps = 0;
         loop {

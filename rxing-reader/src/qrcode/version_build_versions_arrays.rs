@@ -33,7 +33,7 @@ macro_rules! qr_version {
 
 impl Version {
     /// See ISO 18004:2006 6.5.1 Table 9.
-    pub fn build_versions() -> Box<[Version]> {
+    pub(crate) fn build_versions() -> Box<[Version]> {
         qr_version!({
             {1, {}, {
                 7,  1, 19, 0, 0,

@@ -32,7 +32,7 @@ const DENOMINATOR_EPSILON: f32 = 1e-6;
 /// transformation between them. The code is based
 /// directly upon section 3.4.2 of George Wolberg's "Digital Image Warping"; see pages 54-56.
 #[derive(Debug, Copy, Clone, PartialEq, Default)]
-pub struct PerspectiveTransform {
+pub(crate) struct PerspectiveTransform {
     a11: f32,
     a12: f32,
     a13: f32,
@@ -71,7 +71,10 @@ impl PerspectiveTransform {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn quadrilateral_to_quadrilateral(dst: Quadrilateral, src: Quadrilateral) -> Result<Self> {
+    pub(crate) fn quadrilateral_to_quadrilateral(
+        dst: Quadrilateral,
+        src: Quadrilateral,
+    ) -> Result<Self> {
         ensure!(
             src.is_convex() && dst.is_convex(),
             Error::invalid_state("src and dst quadrilaterals must be convex")
@@ -83,7 +86,7 @@ impl PerspectiveTransform {
         Ok(s_to_q * q_to_s)
     }
 
-    pub fn transform_point(&self, point: Point) -> Option<Point> {
+    pub(crate) fn transform_point(&self, point: Point) -> Option<Point> {
         let x = point.x;
         let y = point.y;
         let denominator = self.a13 * x + self.a23 * y + self.a33;
@@ -96,7 +99,7 @@ impl PerspectiveTransform {
         ))
     }
 
-    pub fn transform_points_single(&self, points: &mut [Point]) -> Result<()> {
+    pub(crate) fn transform_points_single(&self, points: &mut [Point]) -> Result<()> {
         for point in points.iter_mut() {
             *point = self.transform_point(*point).with_context(|| {
                 Error::not_found("perspective transform degenerate: denominator below epsilon")
@@ -106,7 +109,7 @@ impl PerspectiveTransform {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn square_to_quadrilateral(square: Quadrilateral) -> Result<Self> {
+    pub(crate) fn square_to_quadrilateral(square: Quadrilateral) -> Result<Self> {
         let [p0, p1, p2, p3] = square.0;
 
         let d3 = p0 - p1 + p2 - p3;
@@ -148,7 +151,7 @@ impl PerspectiveTransform {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn quadrilateral_to_square(quad: Quadrilateral) -> Result<Self> {
+    pub(crate) fn quadrilateral_to_square(quad: Quadrilateral) -> Result<Self> {
         // Here, the adjoint serves as the inverse
         Ok(PerspectiveTransform::square_to_quadrilateral(quad)
             .context("building quadrilateral-to-square perspective transform")?
@@ -170,7 +173,7 @@ impl PerspectiveTransform {
         )
     }
 
-    pub const fn is_valid(&self) -> bool {
+    pub(crate) const fn is_valid(&self) -> bool {
         !self.a33.is_nan()
     }
 }

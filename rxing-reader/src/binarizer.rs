@@ -22,7 +22,7 @@ use crate::{LuminanceSource, common::BitMatrix};
 ///
 /// Implementations can choose different thresholding strategies while exposing
 /// the same row, line, and matrix accessors to readers.
-pub trait Binarizer {
+pub(crate) trait Binarizer {
     type Source: LuminanceSource;
 
     fn luminance_source(&self) -> &Self::Source;

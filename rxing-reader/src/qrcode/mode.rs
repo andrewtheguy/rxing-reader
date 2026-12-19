@@ -48,7 +48,7 @@ impl Mode {
     /// - `bits`: four bits encoding a QR Code data mode.
     ///
     /// Returns an invalid-argument error if `bits` does not correspond to a known mode.
-    pub fn for_bits(bits: u8) -> Result<Self> {
+    pub(crate) fn for_bits(bits: u8) -> Result<Self> {
         match bits {
             0x0 => Ok(Self::Terminator),
             0x1 => Ok(Self::Numeric),
@@ -72,7 +72,7 @@ impl Mode {
     ///
     /// The returned value is the number of bits used to encode the count of
     /// characters that follow this mode indicator.
-    pub fn character_count_bits(&self, version: &Version) -> usize {
+    pub(crate) fn character_count_bits(&self, version: &Version) -> usize {
         let number = version.number();
 
         let offset = if number <= 9 {
@@ -100,16 +100,16 @@ impl Mode {
         }
     }
 
-    pub const fn bits(self) -> u8 {
+    pub(crate) const fn bits(self) -> u8 {
         self as u8
     }
 
-    pub fn terminator_bit_length(version: &Version) -> usize {
+    pub(crate) fn terminator_bit_length(version: &Version) -> usize {
         let _ = version;
         Self::MODE_INDICATOR_BITS
     }
 
-    pub fn codec_mode_bits_length(version: &Version) -> usize {
+    pub(crate) fn codec_mode_bits_length(version: &Version) -> usize {
         let _ = version;
         Self::MODE_INDICATOR_BITS
     }
@@ -118,7 +118,7 @@ impl Mode {
     /// - `bits`: variable-width mode indicator.
     ///
     /// Returns an invalid-format error if `bits` does not correspond to a known mode.
-    pub fn codec_mode_for_bits(bits: u32) -> Result<Self> {
+    pub(crate) fn codec_mode_for_bits(bits: u32) -> Result<Self> {
         Mode::try_from(bits).with_context(|| {
             Error::invalid_format(format!("Invalid QR codec mode bits 0x{bits:X}"))
         })
