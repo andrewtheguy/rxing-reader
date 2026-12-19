@@ -1,11 +1,18 @@
+//! `rxing-cli`: reads the QR codes in an image file, or in an image behind an http(s) URL,
+//! and prints what they hold as text or as JSON.
+//!
+//! The exit code is 0 when a symbol was printed (and always for JSON, which prints `[]` for
+//! none), 1 when the image holds no symbol, and 2 for any error.
+
 use std::io::{self, Cursor, Read, Write};
+use std::num::NonZeroUsize;
 use std::process::ExitCode;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::{Parser, ValueEnum};
 use image::ImageReader;
-use rxing_reader::{QrSymbol, decode_qr_codes_luma, rgba_to_luma};
+use rxing_reader::{DecodeOptions, LumaImage, QrSymbol, decode};
 use serde::Serialize;
 
 use crate::json_view::{SymbolView, symbol_to_view};
@@ -59,12 +66,12 @@ fn run() -> Result<ExitCode> {
     let bytes = load_bytes(&cli.source)?;
     let (rgba, w, h) = decode_image_bytes(&bytes)
         .with_context(|| format!("failed to decode image from {}", cli.source))?;
-    let max = match cli.format {
-        Format::Text => 1,
-        Format::Json => 0,
+    let max_symbols = match cli.format {
+        Format::Text => NonZeroUsize::new(1),
+        Format::Json => None,
     };
-    let symbols = decode_symbols(&rgba, w, h, max)?;
-    render(symbols, cli.format, cli.binary)
+    let symbols = decode_symbols(&rgba, w, h, max_symbols)?;
+    render(&symbols, cli.format, cli.binary)
 }
 
 fn load_bytes(source: &str) -> Result<Vec<u8>> {
@@ -91,7 +98,7 @@ fn fetch_url(url: &str) -> Result<Vec<u8>> {
         .take(MAX_HTTP_BODY + 1)
         .read_to_end(&mut buf)
         .with_context(|| format!("failed to read response body from {url}"))?;
-    if buf.len() as u64 > MAX_HTTP_BODY {
+    if u64::try_from(buf.len()).is_ok_and(|len| len > MAX_HTTP_BODY) {
         anyhow::bail!("response body from {url} exceeds {MAX_HTTP_BODY} bytes");
     }
     Ok(buf)
@@ -107,37 +114,43 @@ fn decode_image_bytes(bytes: &[u8]) -> Result<(Vec<u8>, usize, usize)> {
     limits.max_alloc = Some(512 * 1024 * 1024);
     reader.limits(limits);
     let rgba = reader.decode().context("image decode failed")?.into_rgba8();
-    let (w, h) = (rgba.width() as usize, rgba.height() as usize);
+    let (w, h) = (
+        usize::try_from(rgba.width()).context("image is too wide")?,
+        usize::try_from(rgba.height()).context("image is too tall")?,
+    );
     Ok((rgba.into_raw(), w, h))
 }
 
-fn decode_symbols(rgba: &[u8], w: usize, h: usize, max: usize) -> Result<Vec<QrSymbol>> {
-    let luma = rgba_to_luma(rgba, w, h).context("converting RGBA pixels to luma")?;
-    let primary = decode_qr_codes_luma(&luma, w, h, true, true, true, max)?;
-    if !primary.is_empty() {
-        return Ok(primary);
-    }
-    let fallback = decode_qr_codes_luma(&luma, w, h, true, true, false, max)?;
-    Ok(fallback)
+/// Looks for symbols as thoroughly as the library can: the image is read once, so the time
+/// that the retries take matters less than a symbol that is missed.
+fn decode_symbols(
+    rgba: &[u8],
+    w: usize,
+    h: usize,
+    max_symbols: Option<NonZeroUsize>,
+) -> Result<Vec<QrSymbol>> {
+    let image = LumaImage::from_rgba(rgba, w, h).context("converting RGBA pixels to luma")?;
+    let options = DecodeOptions::default()
+        .try_harder(true)
+        .try_invert(true)
+        .binarizer_fallback(true)
+        .max_symbols(max_symbols);
+    Ok(decode(&image, &options))
 }
 
-fn render(symbols: Vec<QrSymbol>, format: Format, binary: bool) -> Result<ExitCode> {
+fn render(symbols: &[QrSymbol], format: Format, binary: bool) -> Result<ExitCode> {
     match format {
-        Format::Text => match symbols.into_iter().next() {
+        Format::Text => match symbols.first() {
             None => Ok(ExitCode::from(1)),
             Some(symbol) => {
-                let text: String = match std::str::from_utf8(&symbol.bytes) {
-                    Ok(s) => s.to_string(),
-                    Err(_) => symbol.bytes.iter().map(|&b| b as char).collect(),
-                };
-                println!("{text}");
+                println!("{}", json_view::bytes_to_text(&symbol.bytes));
                 Ok(ExitCode::SUCCESS)
             }
         },
         Format::Json => {
             let entries: Vec<SymbolView> = symbols
-                .into_iter()
-                .map(|s| symbol_to_view(s, binary))
+                .iter()
+                .map(|symbol| symbol_to_view(symbol, binary))
                 .collect();
             let mut stdout = io::stdout().lock();
             let mut ser = serde_json::Serializer::with_formatter(&mut stdout, AsciiOnlyFormatter);
@@ -175,7 +188,7 @@ impl serde_json::ser::Formatter for AsciiOnlyFormatter {
             if start < idx {
                 writer.write_all(&bytes[start..idx])?;
             }
-            let code = ch as u32;
+            let code = u32::from(ch);
             if code <= 0xFFFF {
                 write!(writer, "\\u{code:04x}")?;
             } else {

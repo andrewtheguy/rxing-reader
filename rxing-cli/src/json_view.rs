@@ -25,7 +25,7 @@
 //!   "mask": 3,
 //!   "modes": ["Byte"],
 //!   "structured_append": { "index": 0, "count": 2, "parity": 17 },
-//!   "ecis": ["UTF8"],
+//!   "ecis": ["26"],
 //!   "symbology": { "code": "Q", "modifier": "1", "ai_flag": "None" },
 //!   "text": "hello"
 //! }
@@ -33,12 +33,12 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use rxing_reader::{AIFlag, QrSymbol, StructuredAppendInfo, SymbologyIdentifier};
+use rxing_reader::{QrSymbol, StructuredAppend, SymbologyIdentifier};
 use serde::Serialize;
 
 #[derive(Serialize)]
-pub struct SymbolView {
-    pub version: u32,
+pub(crate) struct SymbolView {
+    pub version: u8,
     pub error_correction_level: String,
     pub mask: u8,
     pub modes: Vec<String>,
@@ -52,51 +52,58 @@ pub struct SymbolView {
 }
 
 #[derive(Serialize)]
-pub struct StructuredAppendView {
+pub(crate) struct StructuredAppendView {
     pub index: u8,
     pub count: u8,
     pub parity: u8,
 }
 
 #[derive(Serialize)]
-pub struct SymbologyView {
+pub(crate) struct SymbologyView {
     pub code: String,
     pub modifier: String,
-    pub ai_flag: &'static str,
+    pub ai_flag: String,
 }
 
 #[derive(Serialize)]
 #[serde(untagged)]
-pub enum PayloadView {
+pub(crate) enum PayloadView {
     Text { text: String },
     BytesB64 { bytes_b64: String },
 }
 
-pub fn symbol_to_view(symbol: QrSymbol, binary: bool) -> SymbolView {
+/// The content of a symbol as text: as it is when it is valid UTF-8, and otherwise with
+/// every byte taken for the Latin-1 character of that number, which loses nothing.
+pub(crate) fn bytes_to_text(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_owned(),
+        Err(_) => bytes.iter().copied().map(char::from).collect(),
+    }
+}
+
+pub(crate) fn symbol_to_view(symbol: &QrSymbol, binary: bool) -> SymbolView {
     let payload = if binary {
         PayloadView::BytesB64 {
             bytes_b64: BASE64.encode(&symbol.bytes),
         }
     } else {
-        let text = match std::str::from_utf8(&symbol.bytes) {
-            Ok(s) => s.to_string(),
-            Err(_) => symbol.bytes.iter().map(|&b| b as char).collect(),
-        };
-        PayloadView::Text { text }
+        PayloadView::Text {
+            text: bytes_to_text(&symbol.bytes),
+        }
     };
     SymbolView {
         version: symbol.version,
         error_correction_level: symbol.error_correction_level.to_string(),
         mask: symbol.mask,
-        modes: symbol.modes.iter().map(|m| m.to_string()).collect(),
+        modes: symbol.modes.iter().map(ToString::to_string).collect(),
         structured_append: symbol.structured_append.map(sa_view),
-        ecis: symbol.ecis.iter().map(|e| e.to_string()).collect(),
+        ecis: symbol.ecis.iter().map(ToString::to_string).collect(),
         symbology: symbology_view(&symbol.symbology),
         payload,
     }
 }
 
-pub fn sa_view(info: StructuredAppendInfo) -> StructuredAppendView {
+pub(crate) fn sa_view(info: StructuredAppend) -> StructuredAppendView {
     StructuredAppendView {
         index: info.index,
         count: info.count,
@@ -104,34 +111,18 @@ pub fn sa_view(info: StructuredAppendInfo) -> StructuredAppendView {
     }
 }
 
-pub fn symbology_view(sym: &SymbologyIdentifier) -> SymbologyView {
+pub(crate) fn symbology_view(sym: &SymbologyIdentifier) -> SymbologyView {
     SymbologyView {
-        code: ascii_byte_string(sym.code),
-        modifier: ascii_byte_string(sym.modifier),
-        ai_flag: ai_flag_str(sym.ai_flag),
-    }
-}
-
-pub fn ascii_byte_string(b: u8) -> String {
-    if b == 0 {
-        String::new()
-    } else {
-        String::from(b as char)
-    }
-}
-
-pub fn ai_flag_str(f: AIFlag) -> &'static str {
-    match f {
-        AIFlag::None => "None",
-        AIFlag::GS1 => "GS1",
-        AIFlag::Aim => "Aim",
+        code: sym.code.to_string(),
+        modifier: sym.modifier.to_string(),
+        ai_flag: sym.ai_flag.to_string(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rxing_reader::ErrorCorrectionLevel;
+    use rxing_reader::{AiFlag, ErrorCorrectionLevel};
 
     fn symbol_with_bytes(bytes: Vec<u8>) -> QrSymbol {
         QrSymbol {
@@ -142,13 +133,17 @@ mod tests {
             modes: Vec::new(),
             structured_append: None,
             ecis: Vec::new(),
-            symbology: SymbologyIdentifier::default(),
+            symbology: SymbologyIdentifier {
+                code: 'Q',
+                modifier: '1',
+                ai_flag: AiFlag::None,
+            },
         }
     }
 
     #[test]
     fn text_mode_ascii_payload() {
-        let view = symbol_to_view(symbol_with_bytes(b"hello".to_vec()), false);
+        let view = symbol_to_view(&symbol_with_bytes(b"hello".to_vec()), false);
         match view.payload {
             PayloadView::Text { text } => assert_eq!(text, "hello"),
             PayloadView::BytesB64 { .. } => panic!("expected text variant"),
@@ -157,7 +152,7 @@ mod tests {
 
     #[test]
     fn text_mode_valid_utf8_payload() {
-        let view = symbol_to_view(symbol_with_bytes("héllo".as_bytes().to_vec()), false);
+        let view = symbol_to_view(&symbol_with_bytes("héllo".as_bytes().to_vec()), false);
         match view.payload {
             PayloadView::Text { text } => assert_eq!(text, "héllo"),
             PayloadView::BytesB64 { .. } => panic!("expected text variant"),
@@ -167,19 +162,19 @@ mod tests {
     #[test]
     fn text_mode_invalid_utf8_maps_byte_to_latin1_char() {
         let raw = vec![0xFFu8, 0xFE, 0x00, b'A'];
-        let view = symbol_to_view(symbol_with_bytes(raw.clone()), false);
+        let view = symbol_to_view(&symbol_with_bytes(raw.clone()), false);
         let text = match view.payload {
             PayloadView::Text { text } => text,
             PayloadView::BytesB64 { .. } => panic!("expected text variant"),
         };
         let chars: Vec<u32> = text.chars().map(|c| c as u32).collect();
-        let expected: Vec<u32> = raw.iter().map(|&b| b as u32).collect();
+        let expected: Vec<u32> = raw.iter().map(|&b| u32::from(b)).collect();
         assert_eq!(chars, expected);
     }
 
     #[test]
     fn binary_mode_emits_base64_for_ascii_payload() {
-        let view = symbol_to_view(symbol_with_bytes(b"hello".to_vec()), true);
+        let view = symbol_to_view(&symbol_with_bytes(b"hello".to_vec()), true);
         match view.payload {
             PayloadView::BytesB64 { bytes_b64 } => assert_eq!(bytes_b64, "aGVsbG8="),
             PayloadView::Text { .. } => panic!("expected bytes_b64 variant"),
@@ -189,7 +184,7 @@ mod tests {
     #[test]
     fn binary_mode_emits_base64_for_invalid_utf8() {
         let raw = vec![0xFFu8, 0xFE, 0x00, b'A'];
-        let view = symbol_to_view(symbol_with_bytes(raw.clone()), true);
+        let view = symbol_to_view(&symbol_with_bytes(raw.clone()), true);
         match view.payload {
             PayloadView::BytesB64 { bytes_b64 } => {
                 assert_eq!(bytes_b64, BASE64.encode(&raw));

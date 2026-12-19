@@ -1,0 +1,2 @@
+# Names that are no code, for `clippy::doc_markdown`.
+doc-valid-idents = ["ZXing", "XORed", ".."]
