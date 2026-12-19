@@ -148,10 +148,12 @@ fn decode_options(options: Option<ReadOptions>) -> Result<DecodeOptions, JsValue
     if options.is_undefined() || options.is_null() {
         return Ok(DecodeOptions::default());
     }
-    let object = options
-        .dyn_ref::<js_sys::Object>()
-        .filter(|_| !js_sys::Array::is_array(&options) && !options.is_function())
-        .ok_or_else(|| JsError::from(OptionsError::NotAnObject))?;
+    // by `typeof`, which leaves out functions, rather than `instanceof Object`, which would
+    // also leave out objects without a prototype and those of another realm
+    if !options.is_object() || js_sys::Array::is_array(&options) {
+        return Err(JsError::from(OptionsError::NotAnObject).into());
+    }
+    let object: &js_sys::Object = options.unchecked_ref();
 
     let mut properties = Vec::new();
     for key in js_sys::Object::keys(object) {

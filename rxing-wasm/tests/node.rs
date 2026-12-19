@@ -140,6 +140,35 @@ fn try_invert_reads_light_symbols_on_dark() {
     assert_eq!(inverted.read(on).expect("no error"), [TEXT]);
 }
 
+#[wasm_bindgen(module = "node:vm")]
+extern "C" {
+    /// Evaluates `code` in a realm of its own.
+    #[wasm_bindgen(js_name = runInNewContext)]
+    fn run_in_new_context(code: &str) -> JsValue;
+}
+
+#[wasm_bindgen_test]
+fn options_need_not_inherit_from_object() {
+    let inverted = Rgba::symbol_in(TEXT, [255, 255, 255], [0, 0, 0]);
+
+    let bare: Object = Object::create(JsValue::NULL.unchecked_ref::<Object>());
+    let foreign = run_in_new_context("({})");
+    for object in [bare.into(), foreign] {
+        assert!(!object.is_instance_of::<Object>());
+        Reflect::set(&object, &JsValue::from_str("try_invert"), &JsValue::TRUE).expect("an object");
+        let read = inverted.read(Some(object.clone().unchecked_into()));
+        assert_eq!(read.expect("no error"), [TEXT]);
+
+        Reflect::set(&object, &JsValue::from_str("tryInvert"), &JsValue::TRUE).expect("an object");
+        let read = inverted.read(Some(object.unchecked_into()));
+        assert_eq!(message(read), "unknown option \"tryInvert\"");
+    }
+
+    // an array of another realm is still no options object
+    let read = inverted.read(Some(run_in_new_context("[]").unchecked_into()));
+    assert_eq!(message(read), "options must be an object");
+}
+
 #[wasm_bindgen_test]
 fn every_option_is_accepted() {
     let image = Rgba::symbol(TEXT);
