@@ -1,32 +1,17 @@
+mod binarize;
+mod bits;
 mod common;
 mod decode;
 mod error;
+mod geometry;
+mod image;
+mod pipeline;
+mod qrcode;
 
-use binarizer::Binarizer;
-use binary_bitmap::BinaryBitmap;
-use decode_hints::DecodeHints;
 use error::Error;
 use geometry::Point;
-use luma_source::{Luma8LuminanceSource, downscale_luma_buffer};
-use luminance_source::LuminanceSource;
 
 pub use common::{AIFlag, Eci, SymbologyIdentifier, detect::StructuredAppendInfo};
 pub use decode::{QrSymbol, decode_qr_codes_luma, rgba_to_luma};
+pub use image::{ImageError, LumaImage};
 pub use qrcode::{ErrorCorrectionLevel, Mode};
-
-mod qrcode;
-
-// Reading
-mod decode_hints;
-
-mod bits;
-mod geometry;
-
-// Reading sources
-mod binarizer;
-
-mod binary_bitmap;
-
-mod luminance_source;
-
-mod luma_source;

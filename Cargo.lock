@@ -843,7 +843,6 @@ version = "0.0.12"
 dependencies = [
  "anyhow",
  "image",
- "once_cell",
  "proptest",
  "qrcode",
  "thiserror",

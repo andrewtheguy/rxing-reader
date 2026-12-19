@@ -13,12 +13,6 @@ pub(crate) use character_set::*;
 mod eci_string_builder;
 pub(crate) use eci_string_builder::*;
 
-mod global_histogram_binarizer;
-pub(crate) use global_histogram_binarizer::*;
-
-mod hybrid_binarizer;
-pub(crate) use hybrid_binarizer::*;
-
 mod eci;
 
 pub(crate) mod detect;

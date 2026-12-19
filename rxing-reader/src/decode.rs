@@ -1,20 +1,17 @@
-use std::borrow::Cow;
+use std::num::NonZeroUsize;
 
 use anyhow::{Context, Result, ensure};
 
 use crate::{
-    Binarizer, BinaryBitmap, DecodeHints, Error, Luma8LuminanceSource,
+    Error,
     common::{
-        Eci, GlobalHistogramBinarizer, HybridBinarizer, SymbologyIdentifier,
+        Eci, SymbologyIdentifier,
         detect::{DecoderResult, StructuredAppendInfo},
     },
-    downscale_luma_buffer,
-    qrcode::{ErrorCorrectionLevel, Mode, QrReader},
+    image::LumaImage,
+    pipeline::{self, Settings},
+    qrcode::{ErrorCorrectionLevel, Mode},
 };
-
-/// Pyramid downscale threshold and factor used by try-harder QR scanning.
-pub(crate) const PYRAMID_DOWNSCALE_THRESHOLD: usize = 500;
-pub(crate) const PYRAMID_DOWNSCALE_FACTOR: usize = 3;
 
 /// Per-symbol output from the QR decode pipeline: payload bytes plus the
 /// metadata extracted from the QR symbol (version, EC level, mask, the data
@@ -91,53 +88,6 @@ pub fn rgba_to_luma(rgba: &[u8], width: usize, height: usize) -> Result<Vec<u8>>
         .collect())
 }
 
-/// decode on `bitmap` once, then optionally flip the BitMatrix in place and
-/// retry when no result was found.
-pub(crate) fn decode_with_optional_invert<B: Binarizer>(
-    bitmap: &mut BinaryBitmap<B>,
-    hints: &DecodeHints,
-    max_number_of_symbols: usize,
-    try_invert: bool,
-) -> Vec<QrSymbol> {
-    let results = QrReader
-        .decode_with_hints(bitmap, hints, max_number_of_symbols)
-        .unwrap_or_default();
-    if !results.is_empty() {
-        return results;
-    }
-    if try_invert && let Ok(matrix) = bitmap.black_matrix_mut() {
-        matrix.invert();
-        return QrReader
-            .decode_with_hints(bitmap, hints, max_number_of_symbols)
-            .unwrap_or_default();
-    }
-    Vec::new()
-}
-
-/// Try one resolution and close-pass combination using the selected binarizer.
-pub(crate) fn decode_one_layer(
-    source: Luma8LuminanceSource<'_>,
-    hints: &DecodeHints,
-    use_hybrid_binarizer: bool,
-    max_number_of_symbols: usize,
-    try_invert: bool,
-    close: bool,
-) -> Vec<QrSymbol> {
-    if use_hybrid_binarizer {
-        let mut bitmap = BinaryBitmap::new(HybridBinarizer::new(source));
-        if close && bitmap.close().is_err() {
-            return Vec::new();
-        }
-        decode_with_optional_invert(&mut bitmap, hints, max_number_of_symbols, try_invert)
-    } else {
-        let mut bitmap = BinaryBitmap::new(GlobalHistogramBinarizer::new(source));
-        if close && bitmap.close().is_err() {
-            return Vec::new();
-        }
-        decode_with_optional_invert(&mut bitmap, hints, max_number_of_symbols, try_invert)
-    }
-}
-
 /// Decode QR symbols from a luma image through the shared pyramid,
 /// close-pass, binarizer, and optional-inversion pipeline. Returns one
 /// [`QrSymbol`] per detected QR code, each carrying the payload bytes
@@ -151,56 +101,14 @@ pub fn decode_qr_codes_luma(
     use_hybrid_binarizer: bool,
     max_number_of_symbols: usize,
 ) -> Result<Vec<QrSymbol>> {
-    let hints = DecodeHints { try_harder };
-
-    if !try_harder {
-        let source = Luma8LuminanceSource::new(luma, width, height)
-            .context("building luminance source for QR decode")?;
-        return Ok(decode_one_layer(
-            source,
-            &hints,
-            use_hybrid_binarizer,
-            max_number_of_symbols,
-            try_invert,
-            false,
-        ));
-    }
-
-    let mut cur_luma = Cow::Borrowed(luma);
-    let mut cur_w = width;
-    let mut cur_h = height;
-    loop {
-        for &close in &[false, true] {
-            let source =
-                Luma8LuminanceSource::new(cur_luma.as_ref(), cur_w, cur_h).with_context(|| {
-                    format!("building luminance source for QR layer {cur_w}x{cur_h}")
-                })?;
-            let results = decode_one_layer(
-                source,
-                &hints,
-                use_hybrid_binarizer,
-                max_number_of_symbols,
-                try_invert,
-                close,
-            );
-            if !results.is_empty() {
-                return Ok(results);
-            }
-        }
-        if cur_w.max(cur_h) <= PYRAMID_DOWNSCALE_THRESHOLD
-            || cur_w.min(cur_h) < PYRAMID_DOWNSCALE_FACTOR
-        {
-            return Ok(Vec::new());
-        }
-        let (next_luma, next_w, next_h) =
-            downscale_luma_buffer(cur_luma.as_ref(), cur_w, cur_h, PYRAMID_DOWNSCALE_FACTOR)
-                .with_context(|| format!("downscaling QR layer {cur_w}x{cur_h}"))?;
-        if let Cow::Owned(next_luma) = next_luma {
-            cur_luma = Cow::Owned(next_luma);
-        }
-        cur_w = next_w;
-        cur_h = next_h;
-    }
+    let image = LumaImage::new(luma, width, height)?;
+    let settings = Settings {
+        try_harder,
+        try_invert,
+        hybrid_binarizer: use_hybrid_binarizer,
+        max_symbols: NonZeroUsize::new(max_number_of_symbols),
+    };
+    Ok(pipeline::run(&image, &settings))
 }
 
 #[cfg(test)]

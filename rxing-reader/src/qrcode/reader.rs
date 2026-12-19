@@ -2,62 +2,47 @@ mod bitmatrix_parser;
 mod decoder;
 mod detector;
 
-use crate::{Binarizer, BinaryBitmap, DecodeHints, QrSymbol, common::detect::ConcentricPattern};
+use std::num::NonZeroUsize;
+
+use crate::{QrSymbol, bits::BitMatrix, common::detect::ConcentricPattern};
 
 use self::{
     decoder::decode,
     detector::{find_finder_patterns, generate_finder_pattern_sets, sample_qr},
 };
 
-#[derive(Default)]
-pub(crate) struct QrReader;
+/// Decodes every QR symbol found in `image`, stopping early once `max_symbols` were found.
+pub(crate) fn decode_matrix(
+    image: &BitMatrix,
+    try_harder: bool,
+    max_symbols: Option<NonZeroUsize>,
+) -> Vec<QrSymbol> {
+    let mut finder_patterns = find_finder_patterns(image, try_harder);
 
-impl QrReader {
-    /// Decode every QR symbol found in `image`.
-    ///
-    /// `max_symbols` caps the number of results; pass `0` for unlimited.
-    pub(crate) fn decode_with_hints<B: Binarizer>(
-        &self,
-        image: &mut BinaryBitmap<B>,
-        hints: &DecodeHints,
-        max_symbols: usize,
-    ) -> anyhow::Result<Vec<QrSymbol>> {
-        let bin_img = image.black_matrix()?;
-        let try_harder = hints.try_harder;
+    let mut used: Vec<ConcentricPattern> = Vec::new();
+    let mut symbols: Vec<QrSymbol> = Vec::new();
 
-        let mut all_fps = find_finder_patterns(bin_img, try_harder);
-
-        let mut used_fps: Vec<ConcentricPattern> = Vec::new();
-        let mut results: Vec<QrSymbol> = Vec::new();
-
-        let all_fpsets = generate_finder_pattern_sets(&mut all_fps);
-        for fp_set in all_fpsets {
-            if used_fps.contains(&fp_set.bl)
-                || used_fps.contains(&fp_set.tl)
-                || used_fps.contains(&fp_set.tr)
-            {
-                continue;
-            }
-
-            let detector_result = sample_qr(bin_img, &fp_set);
-            if let Ok(detector_result) = detector_result {
-                let decoder_result = decode(detector_result.bits());
-                if let Ok(decoder_result) = decoder_result
-                    && let Some(symbol) = QrSymbol::from_decoder_result(decoder_result)
-                {
-                    used_fps.push(fp_set.bl);
-                    used_fps.push(fp_set.tl);
-                    used_fps.push(fp_set.tr);
-
-                    results.push(symbol);
-
-                    if max_symbols != 0 && results.len() == max_symbols {
-                        break;
-                    }
-                }
-            }
+    for set in generate_finder_pattern_sets(&mut finder_patterns) {
+        if used.contains(&set.bl) || used.contains(&set.tl) || used.contains(&set.tr) {
+            continue;
         }
 
-        Ok(results)
+        let Ok(sampled) = sample_qr(image, &set) else {
+            continue;
+        };
+        let Some(symbol) = decode(sampled.bits())
+            .ok()
+            .and_then(QrSymbol::from_decoder_result)
+        else {
+            continue;
+        };
+        used.extend([set.bl, set.tl, set.tr]);
+        symbols.push(symbol);
+
+        if max_symbols.is_some_and(|max| symbols.len() >= max.get()) {
+            break;
+        }
     }
+
+    symbols
 }

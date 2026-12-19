@@ -22,7 +22,7 @@ use crate::{Error, common::BitMatrix};
 
 use super::ErrorCorrectionLevel;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock as Lazy;
 
 pub(crate) type VersionRef = &'static Version;
 
