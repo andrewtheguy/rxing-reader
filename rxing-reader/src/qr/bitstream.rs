@@ -105,7 +105,9 @@ pub(super) fn decode(codewords: &[u8], version_number: u8) -> Result<Content, De
                 double_byte(&mut bits, count, &HANZI, &mut output.bytes)?;
             }
             Mode::Eci => output.designate(eci_designator(&mut bits)?),
-            // the header leads the symbol
+            // The header leads the symbol. Here and for the FNC1 markers, as in zxing-cpp,
+            // what counts as data ahead of them is decoded bytes: a segment of no characters
+            // goes unnoticed.
             Mode::StructuredAppend => {
                 if !output.bytes.is_empty()
                     || output.designated

@@ -122,20 +122,22 @@ fn decode_matrix(matrix: &BitMatrix, options: &DecodeOptions) -> Vec<QrSymbol> {
 mod tests {
     use super::{Binarizer, LumaImage, MAX_IMAGE_SIDE, binarized};
 
-    /// A strip of one pixel by `length`, half dark and half light.
-    fn strip(length: usize, upright: bool) -> LumaImage<'static> {
-        let mut pixels = vec![255; length];
-        pixels[..length / 2].fill(0);
-        let (width, height) = if upright { (1, length) } else { (length, 1) };
-        LumaImage::new(pixels, width, height).expect("as many pixels as the dimensions call for")
+    /// An image whose left half is dark and whose right half is light.
+    fn halves(width: usize, height: usize) -> LumaImage<'static> {
+        let mut row = vec![255; width];
+        row[..width / 2].fill(0);
+        LumaImage::new(row.repeat(height), width, height)
+            .expect("as many pixels as the dimensions call for")
     }
 
     #[test]
     fn layers_too_large_to_search_are_not_binarized() {
         for binarizer in [Binarizer::Hybrid, Binarizer::GlobalHistogram] {
-            assert!(binarized(&strip(MAX_IMAGE_SIDE, false), binarizer).is_some());
-            assert!(binarized(&strip(MAX_IMAGE_SIDE + 1, false), binarizer).is_none());
-            assert!(binarized(&strip(MAX_IMAGE_SIDE + 1, true), binarizer).is_none());
+            // three pixels across are enough contrast for either binarizer
+            assert!(binarized(&halves(3, 64), binarizer).is_some());
+            assert!(binarized(&halves(MAX_IMAGE_SIDE, 1), binarizer).is_some());
+            assert!(binarized(&halves(MAX_IMAGE_SIDE + 1, 1), binarizer).is_none());
+            assert!(binarized(&halves(3, MAX_IMAGE_SIDE + 1), binarizer).is_none());
         }
     }
 }
