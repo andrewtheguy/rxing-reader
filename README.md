@@ -30,26 +30,44 @@ image = "0.25"
 
 ```rust
 use image::ImageReader;
-use rxing_reader::{decode_qr_codes_luma, rgba_to_luma};
+use rxing_reader::{DecodeOptions, LumaImage, decode};
 
-fn main() {
-    let img = ImageReader::open("qr.png").unwrap().decode().unwrap().to_rgba8();
-    let (w, h) = (img.width() as usize, img.height() as usize);
-    let luma = rgba_to_luma(img.as_raw(), w, h).unwrap();
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let img = ImageReader::open("qr.png")?.decode()?.to_rgba8();
+    let (width, height) = (usize::try_from(img.width())?, usize::try_from(img.height())?);
+    // One byte a pixel; `LumaImage::new` takes pixels that are grayscale already.
+    let image = LumaImage::from_rgba(img.as_raw(), width, height)?;
 
-    let symbols = decode_qr_codes_luma(
-        &luma, w, h,
-        /* try_harder            */ false,
-        /* try_invert            */ false,
-        /* use_hybrid_binarizer  */ true,
-        /* max_number_of_symbols */ 0,
-    ).unwrap();
-
-    for symbol in symbols {
-        println!("{}", String::from_utf8_lossy(&symbol.bytes));
+    let options = DecodeOptions::default().try_harder(true);
+    for symbol in decode(&image, &options) {
+        println!(
+            "version {} at level {}: {}",
+            symbol.version,
+            symbol.error_correction_level,
+            String::from_utf8_lossy(&symbol.bytes),
+        );
     }
+    Ok(())
 }
 ```
+
+`decode` cannot fail: an image without a readable symbol gives an empty
+vector. `DecodeOptions::default()` is one fast pass that reports every
+symbol; its setters switch on the retries:
+
+| Setter | Default | |
+|---|---|---|
+| `try_harder(bool)` | `false` | Scan more densely and, when nothing is found, retry after closing small gaps in the dark areas and at reduced resolutions. |
+| `try_invert(bool)` | `false` | When nothing is found, retry with black and white swapped. |
+| `binarizer(Binarizer)` | `Binarizer::Hybrid` | `Hybrid` follows the local brightness; `GlobalHistogram` is faster and fails on unevenly lit images. |
+| `binarizer_fallback(bool)` | `false` | When nothing is found, retry everything with the other binarizer. |
+| `max_symbols(Option<NonZeroUsize>)` | `None` | Stop after this many symbols. |
+
+Symbols are found at any rotation and when mirrored. Each `QrSymbol`
+carries the content as bytes together with the version, error correction
+level, mask, modes, ECI designations, symbology identifier and, for a
+symbol of a set, its structured-append position. The crate does not
+convert text between character sets.
 
 ## Using `@andrewtheguy/rxing-wasm` from JavaScript
 
@@ -80,21 +98,35 @@ import init, { read_qr_codes_rgba } from "@andrewtheguy/rxing-wasm";
 
 await init();
 const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-const symbols = read_qr_codes_rgba(
-    data, width, height,
-    /* try_harder            */ false,
-    /* try_invert            */ false,
-    /* use_hybrid_binarizer  */ true,
-    /* binarizer_fallback    */ false,
-    /* max_number_of_symbols */ 0,
-);
+const symbols = read_qr_codes_rgba(data, width, height, {
+    try_harder: true,
+    binarizer_fallback: true,
+});
 for (const bytes of symbols) {
     console.log(new TextDecoder().decode(bytes));
 }
 ```
 
-See `rxing-wasm/src/lib.rs` for the full flag semantics (retry order,
-binarizer fallback, multi-symbol cap).
+The fourth argument is optional, and so is each of its properties:
+
+| Option | Type | Default |
+|---|---|---|
+| `try_harder` | `boolean` | `false` |
+| `try_invert` | `boolean` | `false` |
+| `binarizer` | `"hybrid" \| "global_histogram"` | `"hybrid"` |
+| `binarizer_fallback` | `boolean` | `false` |
+| `max_symbols` | positive integer | no limit |
+
+They mean what the setters of the same names mean in Rust. An unknown
+option, a value of the wrong type, or a pixel buffer whose length is not
+`width * height * 4` throws an `Error`; an image without a readable
+symbol returns an empty array.
+
+`read_qr_codes_rgba_detailed` takes the same arguments and returns an
+object for each symbol: `version`, `error_correction_level`, `mask`,
+`modes`, `ecis`, `symbology`, `bytes` and, for a symbol of a set,
+`structured_append`. The package's `.d.ts` declares both shapes as
+`ReadOptions` and `DetailedQrSymbol`.
 
 ## Using `rxing-cli`
 
@@ -140,9 +172,9 @@ rxing-cli --format json --binary qr.png
 # [{"version":2,"error_correction_level":"M","mask":6,"modes":["Byte"],"ecis":["unknown"],"symbology":{"code":"Q","modifier":"1","ai_flag":"None"},"bytes_b64":"amZnaGpnaGpnaGZrZ2hqa2doag=="}]
 ```
 
-Decode-pipeline flags (`try_harder`, `try_invert`, binarizer choice,
-binarizer fallback) are not exposed — the CLI hard-codes the
-"one-shot image upload" defaults recommended in `rxing-wasm/src/lib.rs`.
+The decode options are not exposed: the CLI reads one image, so it always
+looks as thoroughly as the library can (`try_harder`, `try_invert` and
+`binarizer_fallback` switched on).
 
 ## Build and test
 
@@ -154,13 +186,21 @@ cargo test  --workspace --release
 cd rxing-wasm
 npm install
 npm run build
+npm test
 ```
 
 `npm run build` invokes the `wasm-pack` version pinned in
 `rxing-wasm/package-lock.json` and writes package artifacts to
-`rxing-wasm/pkg/`. Always invoke `wasm-pack` through `npm`/`npx` so the
-pinned version is used; do not call a system-wide cargo-installed
-binary.
+`rxing-wasm/pkg/`; `npm test` runs the tests of the JavaScript bindings
+in Node. Always invoke `wasm-pack` through `npm`/`npx` so the pinned
+version is used; do not call a system-wide cargo-installed binary.
+
+The library's tests are of four kinds: unit tests beside the code,
+property tests (`proptest`), round trips through an independent encoder
+(`rxing-reader/tests/roundtrip.rs`), and fixture images whose decoded
+results are recorded in `rxing-reader/tests/golden/fixtures.txt`. A
+change that is meant to alter those results regenerates the file with
+`UPDATE_GOLDEN=1 cargo test --release -p rxing-reader --test golden`.
 
 ## License
 

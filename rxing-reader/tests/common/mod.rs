@@ -15,7 +15,9 @@ use std::thread;
 use std::time::Duration;
 
 use image::ImageReader;
-use rxing_reader::{QrSymbol, decode_qr_codes_luma, rgba_to_luma};
+use std::num::NonZeroUsize;
+
+use rxing_reader::{Binarizer, DecodeOptions, LumaImage, QrSymbol};
 
 /// Decode settings, mirroring the knobs the library exposes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,8 +107,8 @@ impl Image {
             .unwrap_or_else(|e| panic!("decode {}: {e}", path.display()))
             .into_rgba8();
         let (width, height) = (rgba.width() as usize, rgba.height() as usize);
-        let luma = rgba_to_luma(rgba.as_raw(), width, height).expect("rgba to luma");
-        Self::new(luma, width, height)
+        let luma = LumaImage::from_rgba(rgba.as_raw(), width, height).expect("rgba to luma");
+        Self::new(luma.data().to_vec(), width, height)
     }
 
     /// Renders a square module grid (`true` = dark) at `scale` pixels per
@@ -195,16 +197,18 @@ pub fn fixtures_dir() -> PathBuf {
 
 /// Decodes every QR symbol in `image`.
 pub fn decode(image: &Image, options: Options) -> Vec<QrSymbol> {
-    decode_qr_codes_luma(
-        &image.luma,
-        image.width,
-        image.height,
-        options.try_harder,
-        options.try_invert,
-        options.hybrid,
-        options.max_symbols.unwrap_or(0),
-    )
-    .expect("a well-formed image never fails to decode")
+    let luma =
+        LumaImage::new(&image.luma, image.width, image.height).expect("one byte for every pixel");
+    let options = DecodeOptions::default()
+        .try_harder(options.try_harder)
+        .try_invert(options.try_invert)
+        .binarizer(if options.hybrid {
+            Binarizer::Hybrid
+        } else {
+            Binarizer::GlobalHistogram
+        })
+        .max_symbols(options.max_symbols.and_then(NonZeroUsize::new));
+    rxing_reader::decode(&luma, &options)
 }
 
 /// Decodes on a worker thread and fails the test if it does not finish within

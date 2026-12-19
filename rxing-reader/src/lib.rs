@@ -1,47 +1,56 @@
+//! Reads QR codes from images.
+//!
+//! The crate takes a grayscale image and returns the content of every QR symbol it finds,
+//! along with how each was encoded. It reads symbols of all forty versions, at any rotation,
+//! mirrored or inverted; it does not read Micro QR or rMQR symbols and it does not write
+//! symbols.
+//!
+//! ```
+//! use rxing_reader::{DecodeOptions, LumaImage, decode};
+//!
+//! // one byte a pixel, row by row; RGBA pixels go through `LumaImage::from_rgba`
+//! let (width, height) = (64, 48);
+//! let pixels = vec![255_u8; width * height];
+//! let image = LumaImage::new(&pixels, width, height)?;
+//!
+//! let symbols = decode(&image, &DecodeOptions::default().try_harder(true));
+//! assert!(symbols.is_empty(), "a blank image holds no symbol");
+//! for symbol in &symbols {
+//!     println!("version {}: {:?}", symbol.version, symbol.bytes);
+//! }
+//! # Ok::<(), rxing_reader::ImageError>(())
+//! ```
+//!
+//! The content of a symbol is reported as bytes: the crate does not convert text between
+//! character sets. [`QrSymbol::ecis`] says which character sets a symbol declares.
+//!
+//! This is a fork of [rxing](https://github.com/rxing-core/rxing), itself a port of ZXing
+//! and zxing-cpp, cut down to reading QR codes.
+
 mod binarize;
 mod bits;
 mod detect;
 mod geometry;
 mod image;
+mod options;
 mod pipeline;
 mod qr;
 mod symbol;
 
-use std::num::NonZeroUsize;
-
 pub use image::{ImageError, LumaImage};
+pub use options::{Binarizer, DecodeOptions};
 pub use qr::{Eci, ErrorCorrectionLevel, Mode};
 pub use symbol::{AiFlag, QrSymbol, StructuredAppend, SymbologyIdentifier};
 
-/// Converts RGBA pixels to luma.
+/// Finds and decodes the QR symbols in an image.
 ///
-/// # Errors
+/// The symbols come in the order they were found; an image without a readable symbol gives
+/// an empty vector. Several attempts may be made, depending on the options: the first one
+/// that finds anything decides the result.
 ///
-/// Returns an error if `rgba` does not hold four bytes for each of `width * height` pixels.
-pub fn rgba_to_luma(rgba: &[u8], width: usize, height: usize) -> Result<Vec<u8>, ImageError> {
-    LumaImage::from_rgba(rgba, width, height).map(|image| image.data().to_vec())
-}
-
-/// Decodes the QR symbols in a luma image.
-///
-/// # Errors
-///
-/// Returns an error if `luma` does not hold one byte for each of `width * height` pixels.
-pub fn decode_qr_codes_luma(
-    luma: &[u8],
-    width: usize,
-    height: usize,
-    try_harder: bool,
-    try_invert: bool,
-    use_hybrid_binarizer: bool,
-    max_number_of_symbols: usize,
-) -> Result<Vec<QrSymbol>, ImageError> {
-    let image = LumaImage::new(luma, width, height)?;
-    let settings = pipeline::Settings {
-        try_harder,
-        try_invert,
-        hybrid_binarizer: use_hybrid_binarizer,
-        max_symbols: NonZeroUsize::new(max_number_of_symbols),
-    };
-    Ok(pipeline::run(&image, &settings))
+/// An image with a side of more than 16 777 216 pixels is not searched, at its full
+/// resolution at least: with [`DecodeOptions::try_harder`], it still is at reduced ones.
+#[must_use]
+pub fn decode(image: &LumaImage<'_>, options: &DecodeOptions) -> Vec<QrSymbol> {
+    pipeline::run(image, options)
 }

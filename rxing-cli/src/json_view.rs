@@ -25,7 +25,7 @@
 //!   "mask": 3,
 //!   "modes": ["Byte"],
 //!   "structured_append": { "index": 0, "count": 2, "parity": 17 },
-//!   "ecis": ["UTF8"],
+//!   "ecis": ["26"],
 //!   "symbology": { "code": "Q", "modifier": "1", "ai_flag": "None" },
 //!   "text": "hello"
 //! }
@@ -72,17 +72,24 @@ pub enum PayloadView {
     BytesB64 { bytes_b64: String },
 }
 
+/// The content of a symbol as text: as it is when it is valid UTF-8, and otherwise with
+/// every byte taken for the Latin-1 character of that number, which loses nothing.
+pub fn bytes_to_text(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_owned(),
+        Err(_) => bytes.iter().copied().map(char::from).collect(),
+    }
+}
+
 pub fn symbol_to_view(symbol: QrSymbol, binary: bool) -> SymbolView {
     let payload = if binary {
         PayloadView::BytesB64 {
             bytes_b64: BASE64.encode(&symbol.bytes),
         }
     } else {
-        let text = match std::str::from_utf8(&symbol.bytes) {
-            Ok(s) => s.to_string(),
-            Err(_) => symbol.bytes.iter().map(|&b| b as char).collect(),
-        };
-        PayloadView::Text { text }
+        PayloadView::Text {
+            text: bytes_to_text(&symbol.bytes),
+        }
     };
     SymbolView {
         version: symbol.version,

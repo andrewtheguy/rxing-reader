@@ -2,9 +2,11 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use image::ImageReader;
+use std::num::NonZeroUsize;
+
 use rxing_reader::{
-    AiFlag, Eci, ErrorCorrectionLevel, ImageError, Mode, QrSymbol, decode_qr_codes_luma,
-    rgba_to_luma,
+    AiFlag, Binarizer, DecodeOptions, Eci, ErrorCorrectionLevel, ImageError, LumaImage, Mode,
+    QrSymbol, decode,
 };
 
 fn load_image_as_rgba(relative_path: &str) -> (Vec<u8>, usize, usize) {
@@ -22,9 +24,8 @@ fn load_image_as_rgba(relative_path: &str) -> (Vec<u8>, usize, usize) {
 }
 
 // The full Cartesian product of (try_harder, try_invert, use_hybrid_binarizer).
-// All three flags compose freely on the only remaining decode path
-// (`decode_qr_codes_luma` + the manual BitMatrix flip for
-// inversion); each affects an orthogonal stage of the pipeline.
+// All three flags compose freely: each affects an orthogonal stage of the
+// pipeline.
 const ALL_COMBOS: [(bool, bool, bool); 8] = [
     (false, false, false),
     (false, false, true),
@@ -178,11 +179,26 @@ fn decode_combo_symbol(
     h: usize,
     (try_harder, try_invert, use_hybrid_binarizer): (bool, bool, bool),
 ) -> Option<QrSymbol> {
-    let luma = rgba_to_luma(rgba, w, h).expect("luma");
-    decode_qr_codes_luma(&luma, w, h, try_harder, try_invert, use_hybrid_binarizer, 1)
-        .expect("decode")
-        .into_iter()
-        .next()
+    let options = options_for((try_harder, try_invert, use_hybrid_binarizer))
+        .max_symbols(NonZeroUsize::new(1));
+    decode(&luma_image(rgba, w, h), &options).into_iter().next()
+}
+
+fn luma_image(rgba: &[u8], w: usize, h: usize) -> LumaImage<'static> {
+    LumaImage::from_rgba(rgba, w, h).expect("four bytes a pixel")
+}
+
+fn options_for(
+    (try_harder, try_invert, use_hybrid_binarizer): (bool, bool, bool),
+) -> DecodeOptions {
+    DecodeOptions::default()
+        .try_harder(try_harder)
+        .try_invert(try_invert)
+        .binarizer(if use_hybrid_binarizer {
+            Binarizer::Hybrid
+        } else {
+            Binarizer::GlobalHistogram
+        })
 }
 
 fn assert_fast_qr_fixture_symbol(
@@ -402,14 +418,13 @@ fn qr_sample_small_in_canvas_png_requires_try_harder() {
 // ---------------------------------------------------------------------------
 // Binarizer fallback. The wasm wrapper exposes a `binarizer_fallback` option
 // that retries the full pipeline once with the opposite binarizer when the
-// primary produces no results. Mirrors the `read_luma` policy in
-// `rxing-wasm/src/lib.rs`. Validated here against the two binarizer-isolation
+// primary produces no results. Validated here against the two binarizer-isolation
 // fixtures (each decodes on only one binarizer) — proves fallback rescues
 // both failure modes regardless of which binarizer the caller picks first.
 // ---------------------------------------------------------------------------
 
-/// Mirror of `read_luma`'s `binarizer_fallback` policy: run the single-symbol
-/// pipeline with `primary_use_hybrid`; on miss, run again with the other.
+/// Runs the single-symbol pipeline with `primary_use_hybrid` and
+/// `binarizer_fallback` switched on.
 fn decode_with_binarizer_fallback(
     rgba: &[u8],
     w: usize,
@@ -418,10 +433,13 @@ fn decode_with_binarizer_fallback(
     try_invert: bool,
     primary_use_hybrid: bool,
 ) -> Option<Vec<u8>> {
-    if let Some(bytes) = decode_combo(rgba, w, h, (try_harder, try_invert, primary_use_hybrid)) {
-        return Some(bytes);
-    }
-    decode_combo(rgba, w, h, (try_harder, try_invert, !primary_use_hybrid))
+    let options = options_for((try_harder, try_invert, primary_use_hybrid))
+        .binarizer_fallback(true)
+        .max_symbols(NonZeroUsize::new(1));
+    decode(&luma_image(rgba, w, h), &options)
+        .into_iter()
+        .next()
+        .map(|symbol| symbol.bytes)
 }
 
 #[test]
@@ -448,7 +466,7 @@ fn binarizer_fallback_rescues_vignetted_with_global_primary() {
 
 #[test]
 fn rgba_length_mismatch_is_rejected() {
-    let err = rgba_to_luma(&[0u8; 15], 2, 2).expect_err("expected length-mismatch error");
+    let err = LumaImage::from_rgba(&[0u8; 15], 2, 2).expect_err("expected length-mismatch error");
     assert_eq!(
         err,
         ImageError::LengthMismatch {
@@ -461,10 +479,8 @@ fn rgba_length_mismatch_is_rejected() {
 // ---------------------------------------------------------------------------
 // Real-world fixtures that exercise the `try_harder` pyramid + morphological
 // close pre-pass. Neither decodes at the original resolution; both surface
-// only after the buffer is downscaled and/or `BinaryBitmap::close()` is
-// applied. These pin the capability we lost when `FilteredImageReader` was
-// removed and re-added via `decode_qr_codes_luma`'s try_harder branch + the
-// `BinaryBitmap::close()` / `downscale_luma_buffer` utilities.
+// only after the image is downscaled and/or the morphological close is
+// applied. These pin the `try_harder` branch of the pipeline.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -695,7 +711,7 @@ fn qr_sample_rotated_speckled_png_requires_try_harder() {
     // `rotated_qr_sample_decodes_natively`), so rotation alone isn't enough
     // — the salt is what defeats the original-resolution scan, and the
     // `try_harder = true` morphological close-pass is what fills the holes
-    // and rescues detection. Pins the close-pass branch of `decode_qr_codes_luma`
+    // and rescues detection. Pins the close-pass branch of the pipeline
     // without depending on the JPG fixture (which conflates rotation, motion
     // blur, JPEG noise, and low resolution into a single failure mode).
     let (rgba, w, h) = load_image_as_rgba("tests/fixtures/qr_sample_rotated_speckled.png");
@@ -722,56 +738,11 @@ fn rotated_qr_sample_decodes_natively() {
     assert_eq!(bytes.as_slice(), QR_SAMPLE_TEXT);
 }
 
-/// Diagnostic: prints which `(try_harder, try_invert, use_hybrid_binarizer)`
-/// combos decode each fixture. Marked `#[ignore]` so it doesn't run in the
-/// normal suite; rerun with `cargo test --test qr_decode probe -- --ignored --nocapture`.
-#[test]
-#[ignore]
-fn probe_fixture_requirements() {
-    let fixtures: &[(&str, &[u8])] = &[
-        ("qr_sample.png", b"jfghjghjghfkghjkghj"),
-        ("qr_code_complex.png", b"https://qr-code-styling.com"),
-        ("qr_sample_inverted.png", b"jfghjghjghfkghjkghj"),
-        ("qr_sample_small_in_canvas.png", b"jfghjghjghfkghjkghj"),
-        (
-            "qr_zoo.jpg",
-            b"https://zoo.sandiegozoo.org/2024-sdmag-pandas",
-        ),
-        (
-            "qr_code_complex_rotated.jpg",
-            b"https://nc.cesdk12.org/ncsd/PXP2_Login_Parent.aspx?regenerateSessionId=True",
-        ),
-        ("qr_sample_rotated_speckled.png", b"jfghjghjghfkghjkghj"),
-        ("qr-complex-2.png", b"http://scnv.io/MsSv?qr=1"),
-        ("qr_sample_vignetted.png", b"jfghjghjghfkghjkghj"),
-    ];
-    for (name, expected) in fixtures {
-        let path = format!("tests/fixtures/{name}");
-        let (rgba, w, h) = load_image_as_rgba(&path);
-        println!("--- {name} ({w}x{h}) ---");
-        for combo in ALL_COMBOS {
-            let got = decode_combo(&rgba, w, h, combo);
-            let label = match &got {
-                Some(b) if expected.is_empty() => {
-                    format!("ok ({})", String::from_utf8_lossy(b))
-                }
-                Some(b) if b.as_slice() == *expected => "ok".to_string(),
-                Some(_) => "WRONG".to_string(),
-                None => "miss".to_string(),
-            };
-            println!(
-                "  hard={} inv={} hyb={} -> {}",
-                combo.0, combo.1, combo.2, label
-            );
-        }
-    }
-}
-
 #[test]
 fn rotated_and_inverted_qr_sample_requires_try_invert() {
     // Compose both transforms. Rotation alone is handled natively (see
     // `rotated_qr_sample_decodes_natively`) but the inversion still requires
-    // `try_invert`. Pins that the manual BitMatrix flip in `decode_qr_codes_luma`
+    // `try_invert`. Pins that the inversion retry of the pipeline
     // composes correctly with a rotated source: every try_invert=true combo
     // decodes, every try_invert=false combo (including try_harder=true, which
     // could plausibly rescue via the close-pass / pyramid) misses.
@@ -817,14 +788,11 @@ fn rotated_and_inverted_qr_sample_requires_try_invert() {
 // generated by `fixtures/regen_synthetic.sh`.
 // ---------------------------------------------------------------------------
 
-/// Multi-symbol decode. Bypasses the inversion/pyramid/close pipeline used
-/// by `decode_qr_codes_luma` because the multi-QR fixtures are clean upright
-/// composites. `count` is forwarded through the high-level decode API
-/// (0 = unlimited).
+/// Multi-symbol decode in a single plain pass: the multi-QR fixtures are clean
+/// upright composites. A `count` of zero stands for no limit.
 fn decode_all(rgba: &[u8], w: usize, h: usize, count: usize) -> Vec<Vec<u8>> {
-    let luma = rgba_to_luma(rgba, w, h).expect("luma");
-    decode_qr_codes_luma(&luma, w, h, false, false, true, count)
-        .unwrap_or_default()
+    let options = DecodeOptions::default().max_symbols(NonZeroUsize::new(count));
+    decode(&luma_image(rgba, w, h), &options)
         .into_iter()
         .map(|s| s.bytes)
         .collect()
@@ -889,9 +857,8 @@ fn count_cap_of_one_returns_single_symbol_from_multi_qr_image() {
 
 #[test]
 fn count_zero_returns_every_symbol_in_multi_qr_image() {
-    // count = 0 is documented as "unlimited" in
-    // `decode_qr_codes_luma`. Pin that contract against the
-    // two-QR fixture.
+    // No limit on the number of symbols returns all of them. Pin that
+    // contract against the two-QR fixture.
     let (rgba, w, h) = load_image_as_rgba("tests/fixtures/qr_two_codes.png");
     let decoded = decode_all(&rgba, w, h, 0);
     assert_eq!(

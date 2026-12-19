@@ -1,8 +1,49 @@
-use rxing_reader::{QrSymbol, decode_qr_codes_luma, rgba_to_luma};
+//! JavaScript bindings for [`rxing_reader`]: reading QR codes from RGBA pixels, such as the
+//! `ImageData` of a canvas.
+//!
+//! Both functions take the pixels, the dimensions and an optional options object:
+//!
+//! ```js
+//! const symbols = read_qr_codes_rgba(data, width, height, { try_harder: true });
+//! ```
+//!
+//! | option | type | default | |
+//! |---|---|---|---|
+//! | `try_harder` | boolean | `false` | Spend more time: scan more densely and, when nothing is found, retry after closing small gaps in the dark areas and at reduced resolutions. |
+//! | `try_invert` | boolean | `false` | When nothing is found, retry with black and white swapped, for light symbols on a dark background. |
+//! | `binarizer` | `"hybrid"` or `"global_histogram"` | `"hybrid"` | How the image is turned into black and white. The hybrid binarizer follows the local brightness; the global histogram binarizer is faster, and fails on unevenly lit images. |
+//! | `binarizer_fallback` | boolean | `false` | When nothing is found, retry everything with the other binarizer. The two fail on different images, so this finds more at up to twice the cost: worth it for a single uploaded image, less so for every frame of a camera. |
+//! | `max_symbols` | positive integer | no limit | Stop after this many symbols. |
+//!
+//! An option that is left out or `undefined` keeps its default. An unknown option, or a value
+//! of the wrong type, throws an `Error`, as does a pixel buffer whose length is not
+//! `width * height * 4`. An image without a readable symbol is no error: it gives an empty
+//! array.
+//!
+//! Symbols are found at any rotation and when mirrored; neither needs an option.
+
+mod options;
+
+use rxing_reader::{DecodeOptions, LumaImage, QrSymbol, decode};
 use wasm_bindgen::prelude::*;
 
+use crate::options::{OptionsError, Value};
+
 #[wasm_bindgen(typescript_custom_section)]
-const TS_DETAILED_QR_SYMBOL: &'static str = r#"
+const TYPESCRIPT_TYPES: &'static str = r#"
+export interface ReadOptions {
+    /** Spend more time looking for symbols. Default: false. */
+    try_harder?: boolean;
+    /** Retry with black and white swapped when nothing is found. Default: false. */
+    try_invert?: boolean;
+    /** How the image is turned into black and white. Default: "hybrid". */
+    binarizer?: "hybrid" | "global_histogram";
+    /** Retry with the other binarizer when nothing is found. Default: false. */
+    binarizer_fallback?: boolean;
+    /** Stop after this many symbols; a positive integer. Default: no limit. */
+    max_symbols?: number;
+}
+
 export interface DetailedQrSymbol {
     version: number;
     error_correction_level: "L" | "M" | "Q" | "H";
@@ -15,243 +56,178 @@ export interface DetailedQrSymbol {
 }
 "#;
 
-/// Run the decode pipeline once with `use_hybrid_binarizer`, then — when
-/// `binarizer_fallback` is set and the first pass produced nothing — once
-/// more with the opposite binarizer. The two rxing binarizers fail on
-/// disjoint inputs (Hybrid loses on stylized clean-bg QRs with colored
-/// finders; Global loses on uneven illumination), so retrying the other
-/// rescues both failure modes at the cost of an extra full pipeline pass.
-/// Default for the wasm export is `binarizer_fallback = false`, matching
-/// upstream zxing-wasm which picks a single binarizer per call.
-#[allow(clippy::too_many_arguments)] // mirrors the wasm export signature 1:1
-fn read_luma(
-    luma: Vec<u8>,
-    width: usize,
-    height: usize,
-    try_harder: bool,
-    try_invert: bool,
-    use_hybrid_binarizer: bool,
-    binarizer_fallback: bool,
-    max_number_of_symbols: usize,
-) -> Result<Vec<QrSymbol>, JsValue> {
-    let primary = decode_qr_codes_luma(
-        &luma,
-        width,
-        height,
-        try_harder,
-        try_invert,
-        use_hybrid_binarizer,
-        max_number_of_symbols,
-    )
-    .map_err(|e| JsValue::from_str(&e.to_string()))?;
-    if !primary.is_empty() || !binarizer_fallback {
-        return Ok(primary);
-    }
-    decode_qr_codes_luma(
-        &luma,
-        width,
-        height,
-        try_harder,
-        try_invert,
-        !use_hybrid_binarizer,
-        max_number_of_symbols,
-    )
-    .map_err(|e| JsValue::from_str(&e.to_string()))
+#[wasm_bindgen]
+extern "C" {
+    /// The options object of the read functions: see the [crate documentation](crate).
+    ///
+    /// To TypeScript this is the `ReadOptions` interface.
+    #[wasm_bindgen(typescript_type = "ReadOptions")]
+    #[derive(Debug)]
+    pub type ReadOptions;
 }
 
-/// Read every QR code in raw RGBA pixels, returning each payload's raw bytes.
+/// Reads every QR code in RGBA pixels and returns the content of each, as bytes.
 ///
-/// - `rgba`: row-major RGBA pixels, length must equal `width * height * 4`
-/// - `try_harder`: spend more time looking for a barcode. Walks a downscale
-///   pyramid (factor 3, threshold 500 px) and a 3×3 morphological-close
-///   pass per layer, in addition to densifying the finder-pattern scan via
-///   rxing's `TryHarder` hint. Equivalent to zxing-wasm's
-///   `try_harder + tryDownscale + tryDenoise`.
-/// - `try_invert`: retry with the BitMatrix flipped if the first pass yields
-///   no results (covers white-on-dark / inverted-reflectance codes).
-/// - `use_hybrid_binarizer`: when `true`, use rxing's adaptive
-///   `HybridBinarizer`; when `false`, the faster but less robust
-///   `GlobalHistogramBinarizer`.
-/// - `binarizer_fallback`: when `true` and the primary binarizer produces no
-///   results, retry the full pipeline once more with the opposite binarizer.
-///   The two binarizers fail on disjoint inputs (Hybrid on stylized clean-bg
-///   QRs with colored finders, Global on uneven illumination), so fallback
-///   rescues both at the cost of an extra full pipeline pass. Set `false` for
-///   battery-critical live scanning, `true` for one-shot image-upload paths.
-/// - `max_number_of_symbols`: cap the number of symbols returned per pass.
-///   Pass `0` to remove the cap. Pass `1` when only one detection is needed —
-///   lets the multi-decode loop short-circuit on the first valid result.
+/// `rgba` holds four bytes a pixel, row by row: `width * height * 4` bytes in all, such as
+/// the `data` of an `ImageData`. `options` may be left out; `ReadOptions` describes each one.
 ///
-/// Retry order when no results: original × invert →
-/// (try_harder: original-closed × invert → downscale 1× → 1× closed →
-/// downscale 2× → 2× closed → …). The first pass that produces results
-/// wins; remaining passes are skipped.
+/// The result is an `Array` of `Uint8Array`, one for each symbol in the order they were
+/// found, and empty when there is none. Text has to be decoded by the caller, with
+/// `new TextDecoder().decode(bytes)` for instance. `read_qr_codes_rgba_detailed` also says
+/// how each symbol was encoded.
 ///
-/// Rotation is handled natively by rxing's finder-pattern canonical
-/// reordering (`generate_finder_pattern_sets` in
-/// `rxing-reader/src/qrcode/reader/detector.rs`), so no explicit rotation-retry flag
-/// is exposed — empirical testing showed the (now-removed) `try_rotate`
-/// loop produced zero additional decodes on every fixture in the test
-/// suite. Cameras held sideways / upside-down decode identically to
-/// upright captures.
+/// # Errors
 ///
-/// Returns a JS `Array` of `Uint8Array`, one per detected symbol (empty when
-/// none are found). Returns `Err` only for invalid input (e.g. mismatched
-/// buffer length). Callers that need a string must decode the bytes
-/// themselves (e.g. `new TextDecoder().decode(bytes)`). For per-symbol
-/// metadata (version, EC level, mask, modes, etc.) use
-/// [`read_qr_codes_rgba_detailed`].
+/// Throws an `Error` when `rgba` does not match the dimensions or `options` is not valid.
 #[wasm_bindgen(unchecked_return_type = "Uint8Array[]")]
-#[allow(clippy::too_many_arguments)] // wasm-bindgen call shape; packing into a struct hurts the JS side
 pub fn read_qr_codes_rgba(
     rgba: &[u8],
     width: u32,
     height: u32,
-    try_harder: bool,
-    try_invert: bool,
-    use_hybrid_binarizer: bool,
-    binarizer_fallback: bool,
-    max_number_of_symbols: u32,
+    options: Option<ReadOptions>,
 ) -> Result<js_sys::Array, JsValue> {
-    let width = width as usize;
-    let height = height as usize;
-    let max_number_of_symbols = max_number_of_symbols as usize;
-    let luma = rgba_to_luma(rgba, width, height).map_err(|e| JsValue::from_str(&e.to_string()))?;
-    let symbols = read_luma(
-        luma,
-        width,
-        height,
-        try_harder,
-        try_invert,
-        use_hybrid_binarizer,
-        binarizer_fallback,
-        max_number_of_symbols,
-    )?;
-
-    let out = js_sys::Array::new_with_length(symbols.len() as u32);
-    for (i, symbol) in symbols.into_iter().enumerate() {
-        out.set(
-            i as u32,
-            js_sys::Uint8Array::from(symbol.bytes.as_slice()).into(),
-        );
-    }
-    Ok(out)
+    let symbols = read(rgba, width, height, options)?;
+    Ok(symbols
+        .iter()
+        .map(|symbol| js_sys::Uint8Array::from(symbol.bytes.as_slice()))
+        .collect())
 }
 
-/// Read every QR code in raw RGBA pixels, returning a JS `Array` of plain
-/// objects — one per detected symbol — carrying both the raw payload and
-/// the QR metadata extracted during decoding.
+/// Reads every QR code in RGBA pixels and returns the content of each along with how it was
+/// encoded.
 ///
-/// Each entry has the shape:
+/// The arguments are those of `read_qr_codes_rgba`. The result is an `Array` of objects:
+///
 /// ```js
 /// {
-///   version: 4,                       // 1..=40
-///   error_correction_level: "M",       // "L"|"M"|"Q"|"H"
-///   mask: 3,                          // 0..=7
-///   modes: ["Byte"],                  // unique data modes in encounter order
-///   structured_append: { index, count, parity } | undefined,
-///   ecis: ["UTF8", ...],
+///   version: 4,                    // 1 to 40
+///   error_correction_level: "M",   // "L", "M", "Q" or "H"
+///   mask: 3,                       // 0 to 7
+///   modes: ["Byte"],               // each mode once, in the order of first use
+///   structured_append: { index: 0, count: 2, parity: 17 },   // only on symbols of a set
+///   ecis: ["26"],                  // ECI assignment numbers, or "unknown"
 ///   symbology: { code: "Q", modifier: "1", ai_flag: "None" },
-///   bytes: Uint8Array(...)            // raw payload bytes
+///   bytes: Uint8Array(...)         // the content
 /// }
 /// ```
 ///
-/// `bytes` is a `Uint8Array` view of the raw decoded payload — no UTF-8
-/// or base64 conversion happens on the wasm side. JS callers that need
-/// text decode it themselves (`new TextDecoder().decode(entry.bytes)`),
-/// which lets them pick the encoding and fallback strategy. Other
-/// argument semantics match [`read_qr_codes_rgba`].
+/// # Errors
+///
+/// Throws an `Error` when `rgba` does not match the dimensions or `options` is not valid.
 #[wasm_bindgen(unchecked_return_type = "DetailedQrSymbol[]")]
-#[allow(clippy::too_many_arguments)]
 pub fn read_qr_codes_rgba_detailed(
     rgba: &[u8],
     width: u32,
     height: u32,
-    try_harder: bool,
-    try_invert: bool,
-    use_hybrid_binarizer: bool,
-    binarizer_fallback: bool,
-    max_number_of_symbols: u32,
-) -> Result<JsValue, JsValue> {
-    let width = width as usize;
-    let height = height as usize;
-    let max_number_of_symbols = max_number_of_symbols as usize;
-    let luma = rgba_to_luma(rgba, width, height).map_err(|e| JsValue::from_str(&e.to_string()))?;
-    let symbols = read_luma(
-        luma,
-        width,
-        height,
-        try_harder,
-        try_invert,
-        use_hybrid_binarizer,
-        binarizer_fallback,
-        max_number_of_symbols,
-    )?;
-
-    let out = js_sys::Array::new_with_length(symbols.len() as u32);
-    for (i, symbol) in symbols.into_iter().enumerate() {
-        out.set(i as u32, symbol_to_js_object(symbol)?.into());
-    }
-    Ok(out.into())
+    options: Option<ReadOptions>,
+) -> Result<js_sys::Array, JsValue> {
+    read(rgba, width, height, options)?
+        .iter()
+        .map(symbol_to_object)
+        .collect()
 }
 
-/// Build a plain JS object mirroring the fields of a [`QrSymbol`], with
-/// `bytes` exposed as a `Uint8Array` rather than re-encoded. Returns the
-/// object as a `js_sys::Object` so the caller can either treat it as
-/// such or `.into()` it to `JsValue`.
-fn symbol_to_js_object(symbol: QrSymbol) -> Result<js_sys::Object, JsValue> {
-    let obj = js_sys::Object::new();
-    js_sys::Reflect::set(&obj, &"version".into(), &symbol.version.into())?;
-    js_sys::Reflect::set(
-        &obj,
-        &"error_correction_level".into(),
-        &symbol.error_correction_level.to_string().into(),
-    )?;
-    js_sys::Reflect::set(&obj, &"mask".into(), &u32::from(symbol.mask).into())?;
+fn read(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    options: Option<ReadOptions>,
+) -> Result<Vec<QrSymbol>, JsValue> {
+    let options = decode_options(options)?;
+    // a dimension that does not fit is one the buffer cannot match either
+    let side = |side: u32| usize::try_from(side).unwrap_or(usize::MAX);
+    let image = LumaImage::from_rgba(rgba, side(width), side(height)).map_err(JsError::from)?;
+    Ok(decode(&image, &options))
+}
 
-    let modes = js_sys::Array::new();
-    for m in &symbol.modes {
-        modes.push(&m.to_string().into());
+/// Reads the options object.
+fn decode_options(options: Option<ReadOptions>) -> Result<DecodeOptions, JsValue> {
+    let Some(options) = options.map(JsValue::from) else {
+        return Ok(DecodeOptions::default());
+    };
+    if options.is_undefined() || options.is_null() {
+        return Ok(DecodeOptions::default());
     }
-    js_sys::Reflect::set(&obj, &"modes".into(), &modes)?;
+    let object = options
+        .dyn_ref::<js_sys::Object>()
+        .filter(|_| !js_sys::Array::is_array(&options) && !options.is_function())
+        .ok_or_else(|| JsError::from(OptionsError::NotAnObject))?;
 
-    if let Some(sa) = &symbol.structured_append {
-        let sa_obj = js_sys::Object::new();
-        js_sys::Reflect::set(&sa_obj, &"index".into(), &u32::from(sa.index).into())?;
-        js_sys::Reflect::set(&sa_obj, &"count".into(), &u32::from(sa.count).into())?;
-        js_sys::Reflect::set(&sa_obj, &"parity".into(), &u32::from(sa.parity).into())?;
-        js_sys::Reflect::set(&obj, &"structured_append".into(), &sa_obj)?;
+    let mut properties = Vec::new();
+    for key in js_sys::Object::keys(object) {
+        let value = js_sys::Reflect::get(object, &key)?;
+        // the keys of an object are strings
+        properties.push((key.as_string().unwrap_or_default(), option_value(&value)));
+    }
+    Ok(options::parse(properties).map_err(JsError::from)?)
+}
+
+fn option_value(value: &JsValue) -> Value {
+    if value.is_undefined() {
+        Value::Undefined
+    } else if let Some(boolean) = value.as_bool() {
+        Value::Boolean(boolean)
+    } else if let Some(number) = value.as_f64() {
+        Value::Number(number)
+    } else if let Some(string) = value.as_string() {
+        Value::String(string)
+    } else {
+        Value::Other
+    }
+}
+
+/// Builds the object that describes a symbol to JavaScript.
+fn symbol_to_object(symbol: &QrSymbol) -> Result<js_sys::Object, JsValue> {
+    let strings = |strings: &mut dyn Iterator<Item = String>| -> js_sys::Array {
+        strings.map(JsValue::from).collect()
+    };
+
+    let object = js_sys::Object::new();
+    set(&object, "version", symbol.version)?;
+    set(
+        &object,
+        "error_correction_level",
+        symbol.error_correction_level.to_string(),
+    )?;
+    set(&object, "mask", symbol.mask)?;
+    set(
+        &object,
+        "modes",
+        strings(&mut symbol.modes.iter().map(ToString::to_string)),
+    )?;
+
+    if let Some(structured_append) = &symbol.structured_append {
+        let part = js_sys::Object::new();
+        set(&part, "index", structured_append.index)?;
+        set(&part, "count", structured_append.count)?;
+        set(&part, "parity", structured_append.parity)?;
+        set(&object, "structured_append", part)?;
     }
 
-    let ecis = js_sys::Array::new();
-    for e in &symbol.ecis {
-        ecis.push(&e.to_string().into());
-    }
-    js_sys::Reflect::set(&obj, &"ecis".into(), &ecis)?;
-
-    let sym = js_sys::Object::new();
-    js_sys::Reflect::set(
-        &sym,
-        &"code".into(),
-        &symbol.symbology.code.to_string().into(),
-    )?;
-    js_sys::Reflect::set(
-        &sym,
-        &"modifier".into(),
-        &symbol.symbology.modifier.to_string().into(),
-    )?;
-    js_sys::Reflect::set(
-        &sym,
-        &"ai_flag".into(),
-        &symbol.symbology.ai_flag.to_string().into(),
-    )?;
-    js_sys::Reflect::set(&obj, &"symbology".into(), &sym)?;
-
-    js_sys::Reflect::set(
-        &obj,
-        &"bytes".into(),
-        &js_sys::Uint8Array::from(symbol.bytes.as_slice()),
+    set(
+        &object,
+        "ecis",
+        strings(&mut symbol.ecis.iter().map(ToString::to_string)),
     )?;
 
-    Ok(obj)
+    let symbology = js_sys::Object::new();
+    set(&symbology, "code", symbol.symbology.code.to_string())?;
+    set(
+        &symbology,
+        "modifier",
+        symbol.symbology.modifier.to_string(),
+    )?;
+    set(&symbology, "ai_flag", symbol.symbology.ai_flag.to_string())?;
+    set(&object, "symbology", symbology)?;
+
+    set(
+        &object,
+        "bytes",
+        js_sys::Uint8Array::from(symbol.bytes.as_slice()),
+    )?;
+    Ok(object)
+}
+
+fn set(object: &js_sys::Object, key: &str, value: impl Into<JsValue>) -> Result<(), JsValue> {
+    js_sys::Reflect::set(object, &JsValue::from_str(key), &value.into()).map(|_| ())
 }

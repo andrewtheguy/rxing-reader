@@ -1,11 +1,12 @@
 use std::io::{self, Cursor, Read, Write};
+use std::num::NonZeroUsize;
 use std::process::ExitCode;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::{Parser, ValueEnum};
 use image::ImageReader;
-use rxing_reader::{QrSymbol, decode_qr_codes_luma, rgba_to_luma};
+use rxing_reader::{DecodeOptions, LumaImage, QrSymbol, decode};
 use serde::Serialize;
 
 use crate::json_view::{SymbolView, symbol_to_view};
@@ -59,11 +60,11 @@ fn run() -> Result<ExitCode> {
     let bytes = load_bytes(&cli.source)?;
     let (rgba, w, h) = decode_image_bytes(&bytes)
         .with_context(|| format!("failed to decode image from {}", cli.source))?;
-    let max = match cli.format {
-        Format::Text => 1,
-        Format::Json => 0,
+    let max_symbols = match cli.format {
+        Format::Text => NonZeroUsize::new(1),
+        Format::Json => None,
     };
-    let symbols = decode_symbols(&rgba, w, h, max)?;
+    let symbols = decode_symbols(&rgba, w, h, max_symbols)?;
     render(symbols, cli.format, cli.binary)
 }
 
@@ -91,7 +92,7 @@ fn fetch_url(url: &str) -> Result<Vec<u8>> {
         .take(MAX_HTTP_BODY + 1)
         .read_to_end(&mut buf)
         .with_context(|| format!("failed to read response body from {url}"))?;
-    if buf.len() as u64 > MAX_HTTP_BODY {
+    if u64::try_from(buf.len()).is_ok_and(|len| len > MAX_HTTP_BODY) {
         anyhow::bail!("response body from {url} exceeds {MAX_HTTP_BODY} bytes");
     }
     Ok(buf)
@@ -107,18 +108,28 @@ fn decode_image_bytes(bytes: &[u8]) -> Result<(Vec<u8>, usize, usize)> {
     limits.max_alloc = Some(512 * 1024 * 1024);
     reader.limits(limits);
     let rgba = reader.decode().context("image decode failed")?.into_rgba8();
-    let (w, h) = (rgba.width() as usize, rgba.height() as usize);
+    let (w, h) = (
+        usize::try_from(rgba.width()).context("image is too wide")?,
+        usize::try_from(rgba.height()).context("image is too tall")?,
+    );
     Ok((rgba.into_raw(), w, h))
 }
 
-fn decode_symbols(rgba: &[u8], w: usize, h: usize, max: usize) -> Result<Vec<QrSymbol>> {
-    let luma = rgba_to_luma(rgba, w, h).context("converting RGBA pixels to luma")?;
-    let primary = decode_qr_codes_luma(&luma, w, h, true, true, true, max)?;
-    if !primary.is_empty() {
-        return Ok(primary);
-    }
-    let fallback = decode_qr_codes_luma(&luma, w, h, true, true, false, max)?;
-    Ok(fallback)
+/// Looks for symbols as thoroughly as the library can: the image is read once, so the time
+/// that the retries take matters less than a symbol that is missed.
+fn decode_symbols(
+    rgba: &[u8],
+    w: usize,
+    h: usize,
+    max_symbols: Option<NonZeroUsize>,
+) -> Result<Vec<QrSymbol>> {
+    let image = LumaImage::from_rgba(rgba, w, h).context("converting RGBA pixels to luma")?;
+    let options = DecodeOptions::default()
+        .try_harder(true)
+        .try_invert(true)
+        .binarizer_fallback(true)
+        .max_symbols(max_symbols);
+    Ok(decode(&image, &options))
 }
 
 fn render(symbols: Vec<QrSymbol>, format: Format, binary: bool) -> Result<ExitCode> {
@@ -126,11 +137,7 @@ fn render(symbols: Vec<QrSymbol>, format: Format, binary: bool) -> Result<ExitCo
         Format::Text => match symbols.into_iter().next() {
             None => Ok(ExitCode::from(1)),
             Some(symbol) => {
-                let text: String = match std::str::from_utf8(&symbol.bytes) {
-                    Ok(s) => s.to_string(),
-                    Err(_) => symbol.bytes.iter().map(|&b| b as char).collect(),
-                };
-                println!("{text}");
+                println!("{}", json_view::bytes_to_text(&symbol.bytes));
                 Ok(ExitCode::SUCCESS)
             }
         },
@@ -175,7 +182,7 @@ impl serde_json::ser::Formatter for AsciiOnlyFormatter {
             if start < idx {
                 writer.write_all(&bytes[start..idx])?;
             }
-            let code = ch as u32;
+            let code = u32::from(ch);
             if code <= 0xFFFF {
                 write!(writer, "\\u{code:04x}")?;
             } else {

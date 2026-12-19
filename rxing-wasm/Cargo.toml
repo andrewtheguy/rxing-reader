@@ -14,5 +14,11 @@ wasm-bindgen = "0.2"
 js-sys = "0.3"
 rxing-reader = { path = "../rxing-reader" }
 
+# The tests of the JavaScript side run in Node, through `npm test`.
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+qrcode = { version = "0.15.0", default-features = false }
+# the release that goes with the wasm-bindgen in Cargo.lock: the two move together
+wasm-bindgen-test = "=0.3.71"
+
 [lints]
 workspace = true
