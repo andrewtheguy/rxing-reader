@@ -81,7 +81,9 @@ extern "C" {
 /// Throws an `Error` when `rgba` does not match the dimensions or `options` is not valid.
 #[wasm_bindgen(unchecked_return_type = "Uint8Array[]")]
 pub fn read_qr_codes_rgba(
-    rgba: &[u8],
+    // the `data` of an `ImageData` is a `Uint8ClampedArray`, which TypeScript does not take
+    // for the `Uint8Array` that a slice of bytes is declared as
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | Uint8ClampedArray")] rgba: &[u8],
     width: u32,
     height: u32,
     options: Option<ReadOptions>,
@@ -116,7 +118,7 @@ pub fn read_qr_codes_rgba(
 /// Throws an `Error` when `rgba` does not match the dimensions or `options` is not valid.
 #[wasm_bindgen(unchecked_return_type = "DetailedQrSymbol[]")]
 pub fn read_qr_codes_rgba_detailed(
-    rgba: &[u8],
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | Uint8ClampedArray")] rgba: &[u8],
     width: u32,
     height: u32,
     options: Option<ReadOptions>,
