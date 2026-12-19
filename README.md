@@ -67,7 +67,9 @@ Symbols are found at any rotation and when mirrored. Each `QrSymbol`
 carries the content as bytes together with the version, error correction
 level, mask, modes, ECI designations, symbology identifier and, for a
 symbol of a set, its structured-append position. The crate does not
-convert text between character sets.
+convert text between character sets: the bytes are as encoded, also
+where the symbology modifier is `2`, `4` or `6`, which here only says
+that the symbol designates character sets.
 
 ## Using `@andrewtheguy/rxing-wasm` from JavaScript
 
@@ -76,7 +78,7 @@ asset attached to a [GitHub release](https://github.com/andrewtheguy/rxing-reade
 Pick a release tag, copy the asset URL, and install directly from it:
 
 ```sh
-npm install https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.13/andrewtheguy-rxing-wasm-0.0.13.tgz
+npm install https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.14/andrewtheguy-rxing-wasm-0.0.14.tgz
 ```
 
 Or pin it in `package.json` so `npm ci` is reproducible:
@@ -84,7 +86,7 @@ Or pin it in `package.json` so `npm ci` is reproducible:
 ```json
 {
   "dependencies": {
-    "@andrewtheguy/rxing-wasm": "https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.13/andrewtheguy-rxing-wasm-0.0.13.tgz"
+    "@andrewtheguy/rxing-wasm": "https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.14/andrewtheguy-rxing-wasm-0.0.14.tgz"
   }
 }
 ```
@@ -134,7 +136,7 @@ Download a prebuilt tarball from a [GitHub release](https://github.com/andrewthe
 and extract the `rxing-cli` binary:
 
 ```sh
-curl -L https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.13/rxing-cli-v0.0.13-linux-amd64.tar.gz \
+curl -L https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.14/rxing-cli-v0.0.14-linux-amd64.tar.gz \
   | tar -xz
 ./rxing-cli --help
 ```

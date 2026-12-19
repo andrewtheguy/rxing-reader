@@ -204,6 +204,7 @@ fn eci_designator_is_reported_and_leaves_the_bytes_untouched() {
     assert_eq!(symbol.bytes, utf8);
     assert_eq!(symbol.modes, [Mode::Eci, Mode::Byte]);
     assert_eq!(symbol.ecis, [Eci::Utf8]);
+    assert_eq!(symbol.symbology.to_string(), "]Q2");
 }
 
 #[test]
