@@ -30,9 +30,10 @@ pub(crate) fn run(image: &LumaImage<'_>, options: &DecodeOptions) -> Vec<QrSymbo
 /// Decodes the symbols in `image`. The first attempt that finds anything wins.
 fn run_with(image: &LumaImage<'_>, options: &DecodeOptions, binarizer: Binarizer) -> Vec<QrSymbol> {
     if !options.try_harder {
-        return binarized(image, binarizer)
-            .map(|mut matrix| scan(&mut matrix, options))
-            .unwrap_or_default();
+        let Some(mut matrix) = binarized(image, binarizer) else {
+            return Vec::new();
+        };
+        return scan(&mut matrix, options);
     }
 
     let mut downscaled: Option<LumaImage<'static>> = None;
