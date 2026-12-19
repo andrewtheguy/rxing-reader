@@ -4,7 +4,7 @@
 use crate::{
     bits::BitMatrix,
     geometry::{EdgeLine, Line, PerspectiveTransform, Point, Quadrilateral},
-    qrcode::{Version, VersionRef},
+    qr::Version,
 };
 
 use super::{
@@ -22,9 +22,6 @@ const MAX_DIMENSION: usize = 177;
 /// How far the dimension estimated from the finder patterns may be from the one the version
 /// information of the symbol gives.
 const MAX_DIMENSION_ERROR: usize = 8;
-
-/// The first version that carries version information and several alignment patterns.
-const FIRST_VERSION_WITH_INFORMATION: u32 = 7;
 
 /// The centre of a finder pattern is this many modules from the two nearest sides of the
 /// symbol, and the centre of the bottom-right alignment pattern this many further in.
@@ -85,7 +82,7 @@ pub(crate) fn sample_symbol(image: &BitMatrix, set: &FinderPatternSet) -> Option
     ]);
     let mut to_image = module_transform(dimension, corner_inset, &pixels)?;
 
-    if dimension < Version::dimension_for_number(FIRST_VERSION_WITH_INFORMATION) {
+    if dimension < Version::dimension_of(Version::FIRST_WITH_INFORMATION) {
         let whole = Region {
             columns: 0..dimension,
             rows: 0..dimension,
@@ -104,7 +101,11 @@ pub(crate) fn sample_symbol(image: &BitMatrix, set: &FinderPatternSet) -> Option
     }
 
     // the alignment patterns form a grid; find or estimate the centre of each in the image
-    let modules = version.alignment_pattern_centers();
+    let modules: Vec<usize> = version
+        .alignment_centers()
+        .iter()
+        .map(|&center| usize::from(center))
+        .collect();
     let last = modules.len().checked_sub(1)?;
     let project = |x: usize, y: usize, to_image: &PerspectiveTransform| {
         to_image.apply(Point::pixel_center(modules[x], modules[y]))
@@ -495,7 +496,7 @@ fn read_version(
     image: &BitMatrix,
     dimension: usize,
     to_image: &PerspectiveTransform,
-) -> Option<VersionRef> {
+) -> Option<&'static Version> {
     // six rows of three modules left of the top-right finder pattern, and the same block
     // mirrored along the diagonal above the bottom-left one
     let columns = dimension.checked_sub(11)?..=dimension.checked_sub(9)?;
@@ -513,7 +514,7 @@ fn read_version(
         }
         Some(bits)
     };
-    Version::decode_version_information_pair([read(false), read(true)]).ok()
+    Version::from_information([read(false), read(true)])
 }
 
 #[cfg(test)]
@@ -1026,7 +1027,7 @@ mod tests {
             let read = |image: &BitMatrix, dimension| {
                 read_version(image, dimension, &to_image).map(|version| version.number())
             };
-            assert_eq!(read(&image, dimension), Some(version as u32));
+            assert_eq!(read(&image, dimension), u8::try_from(version).ok());
 
             // blot out the copy next to the top-right finder pattern
             let left = (1 + dimension - 11) * 3;
@@ -1035,7 +1036,7 @@ mod tests {
                     fill(&mut image, left + column * 3, (1 + row) * 3, 3, true);
                 }
             }
-            assert_eq!(read(&image, dimension), Some(version as u32));
+            assert_eq!(read(&image, dimension), u8::try_from(version).ok());
         }
     }
 

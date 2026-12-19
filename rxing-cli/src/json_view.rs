@@ -33,12 +33,12 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use rxing_reader::{AIFlag, QrSymbol, StructuredAppendInfo, SymbologyIdentifier};
+use rxing_reader::{QrSymbol, StructuredAppend, SymbologyIdentifier};
 use serde::Serialize;
 
 #[derive(Serialize)]
 pub struct SymbolView {
-    pub version: u32,
+    pub version: u8,
     pub error_correction_level: String,
     pub mask: u8,
     pub modes: Vec<String>,
@@ -62,7 +62,7 @@ pub struct StructuredAppendView {
 pub struct SymbologyView {
     pub code: String,
     pub modifier: String,
-    pub ai_flag: &'static str,
+    pub ai_flag: String,
 }
 
 #[derive(Serialize)]
@@ -96,7 +96,7 @@ pub fn symbol_to_view(symbol: QrSymbol, binary: bool) -> SymbolView {
     }
 }
 
-pub fn sa_view(info: StructuredAppendInfo) -> StructuredAppendView {
+pub fn sa_view(info: StructuredAppend) -> StructuredAppendView {
     StructuredAppendView {
         index: info.index,
         count: info.count,
@@ -106,32 +106,16 @@ pub fn sa_view(info: StructuredAppendInfo) -> StructuredAppendView {
 
 pub fn symbology_view(sym: &SymbologyIdentifier) -> SymbologyView {
     SymbologyView {
-        code: ascii_byte_string(sym.code),
-        modifier: ascii_byte_string(sym.modifier),
-        ai_flag: ai_flag_str(sym.ai_flag),
-    }
-}
-
-pub fn ascii_byte_string(b: u8) -> String {
-    if b == 0 {
-        String::new()
-    } else {
-        String::from(b as char)
-    }
-}
-
-pub fn ai_flag_str(f: AIFlag) -> &'static str {
-    match f {
-        AIFlag::None => "None",
-        AIFlag::GS1 => "GS1",
-        AIFlag::Aim => "Aim",
+        code: sym.code.to_string(),
+        modifier: sym.modifier.to_string(),
+        ai_flag: sym.ai_flag.to_string(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rxing_reader::ErrorCorrectionLevel;
+    use rxing_reader::{AiFlag, ErrorCorrectionLevel};
 
     fn symbol_with_bytes(bytes: Vec<u8>) -> QrSymbol {
         QrSymbol {
@@ -142,7 +126,11 @@ mod tests {
             modes: Vec::new(),
             structured_append: None,
             ecis: Vec::new(),
-            symbology: SymbologyIdentifier::default(),
+            symbology: SymbologyIdentifier {
+                code: 'Q',
+                modifier: '1',
+                ai_flag: AiFlag::None,
+            },
         }
     }
 

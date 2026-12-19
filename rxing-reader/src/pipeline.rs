@@ -2,7 +2,14 @@
 
 use std::num::NonZeroUsize;
 
-use crate::{QrSymbol, binarize, bits::BitMatrix, image::LumaImage, qrcode::decode_matrix};
+use crate::{
+    binarize,
+    bits::BitMatrix,
+    detect::{FinderPattern, find_finder_patterns, group_finder_patterns, sample_symbol},
+    image::LumaImage,
+    qr,
+    symbol::QrSymbol,
+};
 
 /// Images whose longer side exceeds this are also tried at reduced resolution.
 const DOWNSCALE_THRESHOLD: usize = 500;
@@ -66,12 +73,44 @@ fn binarized(image: &LumaImage<'_>, settings: &Settings) -> Option<BitMatrix> {
 /// Decodes the symbols in `matrix`, also trying its inverse if that is enabled and nothing
 /// was found. The matrix is handed back as it was.
 fn scan(matrix: &mut BitMatrix, settings: &Settings) -> Vec<QrSymbol> {
-    let symbols = decode_matrix(matrix, settings.try_harder, settings.max_symbols);
+    let symbols = decode_matrix(matrix, settings);
     if !symbols.is_empty() || !settings.try_invert {
         return symbols;
     }
     matrix.invert();
-    let symbols = decode_matrix(matrix, settings.try_harder, settings.max_symbols);
+    let symbols = decode_matrix(matrix, settings);
     matrix.invert();
+    symbols
+}
+
+/// Decodes every symbol found in `matrix`, stopping early once enough were found.
+///
+/// Every set of three finder patterns that could be the corners of a symbol is tried, the
+/// likeliest first; a finder pattern belongs to at most one decoded symbol.
+fn decode_matrix(matrix: &BitMatrix, settings: &Settings) -> Vec<QrSymbol> {
+    let finder_patterns = find_finder_patterns(matrix, settings.try_harder);
+
+    let mut used: Vec<FinderPattern> = Vec::new();
+    let mut symbols = Vec::new();
+    for set in group_finder_patterns(finder_patterns) {
+        let corners = [set.bottom_left, set.top_left, set.top_right];
+        if corners.iter().any(|corner| used.contains(corner)) {
+            continue;
+        }
+        let Some(symbol) =
+            sample_symbol(matrix, &set).and_then(|modules| qr::decode(&modules).ok())
+        else {
+            continue;
+        };
+        used.extend(corners);
+        symbols.push(symbol);
+
+        if settings
+            .max_symbols
+            .is_some_and(|max| symbols.len() >= max.get())
+        {
+            break;
+        }
+    }
     symbols
 }

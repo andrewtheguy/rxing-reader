@@ -1,22 +1,21 @@
-use anyhow::{Context, Result, bail};
-use thiserror::Error;
+//! Reed-Solomon error correction over GF(256), as QR symbols use it.
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub(super) enum ReedSolomonError {
-    #[error("too many errors")]
-    TooManyErrors,
-}
+/// A block has more errors than its error correction codewords can make up for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct TooManyErrors;
 
-pub(super) fn correct_qr_errors(received: &mut [u8], num_data_codewords: usize) -> Result<()> {
+type Result<T> = std::result::Result<T, TooManyErrors>;
+
+pub(super) fn correct(received: &mut [u8], num_data_codewords: usize) -> Result<()> {
     let two_s = received
         .len()
         .checked_sub(num_data_codewords)
-        .context(ReedSolomonError::TooManyErrors)?;
+        .ok_or(TooManyErrors)?;
     if two_s == 0 {
         return Ok(());
     }
     if received.len() >= FIELD_SIZE {
-        bail!(ReedSolomonError::TooManyErrors);
+        return Err(TooManyErrors);
     }
 
     let field = &QR_FIELD;
@@ -39,14 +38,14 @@ pub(super) fn correct_qr_errors(received: &mut [u8], num_data_codewords: usize) 
     for (&location, &magnitude) in error_locations.iter().zip(error_magnitudes.iter()) {
         let log = field.log(location)?;
         if log >= received.len() {
-            bail!(ReedSolomonError::TooManyErrors);
+            return Err(TooManyErrors);
         }
         let position = received.len() - 1 - log;
         received[position] ^= magnitude;
     }
 
     if has_errors(field, received, two_s) {
-        bail!(ReedSolomonError::TooManyErrors);
+        return Err(TooManyErrors);
     }
 
     Ok(())
@@ -97,14 +96,14 @@ impl QrField {
 
     fn log(&self, value: u8) -> Result<usize> {
         if value == 0 {
-            bail!(ReedSolomonError::TooManyErrors);
+            return Err(TooManyErrors);
         }
         Ok(self.log_table[usize::from(value)])
     }
 
     fn inverse(&self, value: u8) -> Result<u8> {
         if value == 0 {
-            bail!(ReedSolomonError::TooManyErrors);
+            return Err(TooManyErrors);
         }
         Ok(self.exp_table[FIELD_ORDER - self.log_table[usize::from(value)]])
     }
@@ -144,7 +143,7 @@ fn run_euclidean_algorithm(
         t_last = t;
 
         if poly_is_zero(&r_last) {
-            bail!(ReedSolomonError::TooManyErrors);
+            return Err(TooManyErrors);
         }
 
         r = r_last_last;
@@ -163,13 +162,13 @@ fn run_euclidean_algorithm(
 
         t = poly_add(poly_multiply(field, &q, &t_last), &t_last_last);
         if poly_degree(&r) >= poly_degree(&r_last) {
-            bail!(ReedSolomonError::TooManyErrors);
+            return Err(TooManyErrors);
         }
     }
 
     let sigma_tilde_at_zero = poly_coefficient(&t, 0);
     if sigma_tilde_at_zero == 0 {
-        bail!(ReedSolomonError::TooManyErrors);
+        return Err(TooManyErrors);
     }
 
     let inverse = field.inverse(sigma_tilde_at_zero)?;
@@ -198,7 +197,7 @@ fn find_error_locations(field: &QrField, error_locator: &[u8]) -> Result<Vec<u8>
     if result.len() == num_errors {
         Ok(result)
     } else {
-        bail!(ReedSolomonError::TooManyErrors);
+        Err(TooManyErrors)
     }
 }
 
@@ -361,7 +360,192 @@ fn poly_add_scaled_in_place(field: &QrField, target: &mut Vec<u8>, term: &[u8], 
 
 #[cfg(test)]
 mod tests {
-    use super::correct_qr_errors;
+    use proptest::prelude::*;
+
+    use super::{FIELD_ORDER, QR_FIELD, TooManyErrors, correct};
+
+    /// Appends `ec_codewords` error correction codewords to `data`: the remainder of the
+    /// data, shifted up, divided by the generator polynomial with the roots 1, a, a^2, ...
+    fn encode(data: &[u8], ec_codewords: usize) -> Vec<u8> {
+        let field = &QR_FIELD;
+        // highest coefficient first
+        let mut generator = vec![1_u8];
+        for root in 0..ec_codewords {
+            let mut product = vec![0; generator.len() + 1];
+            for (index, &coefficient) in generator.iter().enumerate() {
+                product[index] ^= coefficient;
+                product[index + 1] ^= field.multiply(coefficient, field.exp(root));
+            }
+            generator = product;
+        }
+
+        let mut codewords = data.to_vec();
+        codewords.resize(data.len() + ec_codewords, 0);
+        for index in 0..data.len() {
+            let factor = codewords[index];
+            for (offset, &coefficient) in generator.iter().enumerate() {
+                codewords[index + offset] ^= field.multiply(coefficient, factor);
+            }
+        }
+        codewords[..data.len()].copy_from_slice(data);
+        codewords
+    }
+
+    #[test]
+    fn encoder_of_the_tests_agrees_with_a_known_block() {
+        assert_eq!(
+            encode(&ENCODED[..DATA_LEN], ENCODED.len() - DATA_LEN),
+            ENCODED
+        );
+    }
+
+    #[test]
+    fn field_has_255_elements_generated_by_two() {
+        let field = &QR_FIELD;
+        let mut seen = [false; 256];
+        for power in 0..FIELD_ORDER {
+            let value = field.exp(power);
+            assert_ne!(value, 0);
+            assert!(!seen[usize::from(value)], "2^{power} repeats");
+            seen[usize::from(value)] = true;
+            assert_eq!(field.log(value), Ok(power));
+        }
+        assert_eq!(field.exp(0), 1);
+        assert_eq!(field.exp(1), 2);
+        // 2^8 = 2^4 + 2^3 + 2^2 + 1 by the field polynomial
+        assert_eq!(field.exp(8), 0b1_1101);
+        assert_eq!(field.exp(FIELD_ORDER), 1);
+        assert_eq!(field.log(0), Err(TooManyErrors));
+    }
+
+    #[test]
+    fn field_multiplication_obeys_the_axioms() {
+        let field = &QR_FIELD;
+        for a in 0..=u8::MAX {
+            assert_eq!(field.multiply(a, 0), 0);
+            assert_eq!(field.multiply(0, a), 0);
+            assert_eq!(field.multiply(a, 1), a);
+            if a == 0 {
+                assert_eq!(field.inverse(a), Err(TooManyErrors));
+                continue;
+            }
+            let inverse = field.inverse(a).expect("an inverse");
+            assert_eq!(field.multiply(a, inverse), 1, "{a}");
+            for b in 0..=u8::MAX {
+                let product = field.multiply(a, b);
+                assert_eq!(product, field.multiply(b, a));
+                // multiplication by two is a shift, reduced by the field polynomial
+                if b == 2 {
+                    let shifted = u16::from(a) << 1;
+                    let reduced = if shifted > 0xFF {
+                        shifted ^ 0x11D
+                    } else {
+                        shifted
+                    };
+                    assert_eq!(u16::from(product), reduced);
+                }
+            }
+        }
+        // distributes over addition, which is XOR
+        for (a, b, c) in [(3, 7, 200), (255, 254, 253), (29, 142, 1), (87, 87, 13)] {
+            assert_eq!(
+                field.multiply(a, b ^ c),
+                field.multiply(a, b) ^ field.multiply(a, c)
+            );
+            assert_eq!(
+                field.multiply(field.multiply(a, b), c),
+                field.multiply(a, field.multiply(b, c))
+            );
+        }
+    }
+
+    #[test]
+    fn blocks_without_error_correction_pass_unchanged() {
+        let mut codewords = [1, 2, 3];
+        assert_eq!(correct(&mut codewords, 3), Ok(()));
+        assert_eq!(codewords, [1, 2, 3]);
+        assert_eq!(correct(&mut [], 0), Ok(()));
+    }
+
+    #[test]
+    fn blocks_of_impossible_sizes_are_rejected() {
+        // more data than codewords
+        assert_eq!(correct(&mut [1, 2, 3], 4), Err(TooManyErrors));
+        // the code has 255 codewords at most
+        let mut too_long = encode(&[7; 200], 56);
+        assert_eq!(too_long.len(), 256);
+        assert_eq!(correct(&mut too_long, 200), Err(TooManyErrors));
+        let mut longest = encode(&[7; 200], 55);
+        longest[100] ^= 0x5A;
+        assert_eq!(correct(&mut longest, 200), Ok(()));
+        assert_eq!(longest, encode(&[7; 200], 55));
+    }
+
+    #[test]
+    fn one_error_more_than_half_the_error_correction_codewords_is_too_many() {
+        // ten error correction codewords make up for five errors
+        let encoded = encode(b"exactly at the limit", 10);
+        let damage = |errors: usize| {
+            let mut codewords = encoded.clone();
+            for codeword in codewords.iter_mut().step_by(4).take(errors) {
+                *codeword ^= 0xA5;
+            }
+            codewords
+        };
+        let mut five = damage(5);
+        assert_eq!(correct(&mut five, 20), Ok(()));
+        assert_eq!(five, encoded);
+
+        let mut six = damage(6);
+        // six errors are either noticed or mistaken for other errors; never undone
+        if correct(&mut six, 20).is_ok() {
+            assert_ne!(six, encoded);
+        }
+    }
+
+    /// A block and where to damage it: data, the number of error correction codewords, and
+    /// positions with what to XOR there.
+    fn damaged_block() -> impl Strategy<Value = (Vec<u8>, usize, Vec<(usize, u8)>)> {
+        (1_usize..=120, 1_usize..=15)
+            .prop_flat_map(|(data_len, capacity)| {
+                let total = data_len + 2 * capacity;
+                (
+                    proptest::collection::vec(any::<u8>(), data_len),
+                    Just(2 * capacity),
+                    proptest::collection::btree_map(0..total, 1..=u8::MAX, 0..=capacity),
+                )
+            })
+            .prop_map(|(data, ec_codewords, errors)| {
+                (data, ec_codewords, errors.into_iter().collect())
+            })
+    }
+
+    proptest! {
+        #[test]
+        fn errors_within_capacity_are_corrected((data, ec_codewords, errors) in damaged_block()) {
+            let encoded = encode(&data, ec_codewords);
+            let mut codewords = encoded.clone();
+            for (position, delta) in errors {
+                codewords[position] ^= delta;
+            }
+            prop_assert_eq!(correct(&mut codewords, data.len()), Ok(()));
+            prop_assert_eq!(codewords, encoded);
+        }
+
+        #[test]
+        fn arbitrary_blocks_never_panic(
+            mut codewords in proptest::collection::vec(any::<u8>(), 0..300),
+            data_len in 0_usize..300,
+        ) {
+            let before = codewords.clone();
+            if correct(&mut codewords, data_len).is_ok() && data_len <= before.len() {
+                // what comes out is a codeword: correcting it again changes nothing
+                let corrected = codewords.clone();
+                prop_assert_eq!(correct(&mut codewords, data_len), Ok(()));
+                prop_assert_eq!(codewords, corrected);
+            }
+        }
+    }
 
     const DATA_LEN: usize = 11;
     const ENCODED: [u8; 20] = [
@@ -372,7 +556,7 @@ mod tests {
     #[test]
     fn leaves_clean_codewords_unchanged() {
         let mut codewords = ENCODED;
-        correct_qr_errors(&mut codewords, DATA_LEN).unwrap();
+        correct(&mut codewords, DATA_LEN).unwrap();
         assert_eq!(codewords, ENCODED);
     }
 
@@ -383,7 +567,7 @@ mod tests {
         codewords[3] = 2;
         codewords[10] = 88;
 
-        correct_qr_errors(&mut codewords, DATA_LEN).unwrap();
+        correct(&mut codewords, DATA_LEN).unwrap();
 
         assert_eq!(&codewords[..DATA_LEN], b"hello world");
     }
@@ -395,7 +579,7 @@ mod tests {
                 let mut codewords = ENCODED;
                 codewords[position] ^= delta;
 
-                correct_qr_errors(&mut codewords, DATA_LEN).unwrap_or_else(|_| {
+                correct(&mut codewords, DATA_LEN).unwrap_or_else(|_| {
                     panic!("failed to correct position={position}, delta=0x{delta:02X}")
                 });
 
@@ -414,7 +598,7 @@ mod tests {
             codewords[position] ^= delta;
         }
 
-        correct_qr_errors(&mut codewords, DATA_LEN).unwrap();
+        correct(&mut codewords, DATA_LEN).unwrap();
 
         assert_eq!(codewords, ENCODED);
     }
@@ -426,6 +610,6 @@ mod tests {
             *codeword ^= 0xFF;
         }
 
-        assert!(correct_qr_errors(&mut codewords, DATA_LEN).is_err());
+        assert!(correct(&mut codewords, DATA_LEN).is_err());
     }
 }

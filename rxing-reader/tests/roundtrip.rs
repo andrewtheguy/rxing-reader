@@ -11,7 +11,7 @@ mod common;
 use common::{Image, Options, decode};
 use qrcode::bits::Bits;
 use qrcode::{Color, EcLevel, QrCode, Version};
-use rxing_reader::{AIFlag, Eci, ErrorCorrectionLevel, Mode, QrSymbol};
+use rxing_reader::{AiFlag, Eci, ErrorCorrectionLevel, Mode, QrSymbol};
 
 const EC_LEVELS: [(EcLevel, ErrorCorrectionLevel); 4] = [
     (EcLevel::L, ErrorCorrectionLevel::L),
@@ -200,7 +200,7 @@ fn eci_designator_is_reported_and_leaves_the_bytes_untouched() {
     let symbol = decode_single(&render(&code, SCALE, QUIET_ZONE), Options::DEFAULT, "eci");
     assert_eq!(symbol.bytes, utf8);
     assert_eq!(symbol.modes, [Mode::Eci, Mode::Byte]);
-    assert_eq!(symbol.ecis, [Eci::UTF8]);
+    assert_eq!(symbol.ecis, [Eci::Utf8]);
 }
 
 #[test]
@@ -214,8 +214,8 @@ fn fnc1_in_first_position_marks_the_symbol_as_gs1() {
     });
     let symbol = decode_single(&render(&code, SCALE, QUIET_ZONE), Options::DEFAULT, "gs1");
     assert_eq!(symbol.bytes, b"01049123451234591597033130128\x1d10ABC%D");
-    assert_eq!(symbol.symbology.ai_flag, AIFlag::GS1);
-    assert_eq!(symbol.symbology.modifier, b'3');
+    assert_eq!(symbol.symbology.ai_flag, AiFlag::Gs1);
+    assert_eq!(symbol.symbology.modifier, '3');
     assert_eq!(symbol.modes, [Mode::Fnc1FirstPosition, Mode::Alphanumeric]);
 }
 
@@ -233,8 +233,8 @@ fn fnc1_in_second_position_prefixes_the_application_indicator() {
             &context,
         );
         assert_eq!(symbol.bytes, [prefix, b"AA1234"].concat(), "{context}");
-        assert_eq!(symbol.symbology.ai_flag, AIFlag::Aim, "{context}");
-        assert_eq!(symbol.symbology.modifier, b'5', "{context}");
+        assert_eq!(symbol.symbology.ai_flag, AiFlag::Aim, "{context}");
+        assert_eq!(symbol.symbology.modifier, '5', "{context}");
     }
 }
 

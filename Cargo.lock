@@ -841,7 +841,6 @@ dependencies = [
 name = "rxing-reader"
 version = "0.0.12"
 dependencies = [
- "anyhow",
  "image",
  "proptest",
  "qrcode",

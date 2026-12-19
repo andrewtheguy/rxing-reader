@@ -1,24 +1,5 @@
-use rxing_reader::{AIFlag, QrSymbol, decode_qr_codes_luma, rgba_to_luma};
+use rxing_reader::{QrSymbol, decode_qr_codes_luma, rgba_to_luma};
 use wasm_bindgen::prelude::*;
-
-/// Render the single-byte ID portion (`code` / `modifier`) of a
-/// [`rxing_reader::SymbologyIdentifier`] as a JS string: empty when the byte is zero,
-/// otherwise the byte as an ASCII char.
-fn ascii_byte_string(b: u8) -> String {
-    if b == 0 {
-        String::new()
-    } else {
-        String::from(b as char)
-    }
-}
-
-fn ai_flag_str(f: AIFlag) -> &'static str {
-    match f {
-        AIFlag::None => "None",
-        AIFlag::GS1 => "GS1",
-        AIFlag::Aim => "Aim",
-    }
-}
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_DETAILED_QR_SYMBOL: &'static str = r#"
@@ -252,17 +233,17 @@ fn symbol_to_js_object(symbol: QrSymbol) -> Result<js_sys::Object, JsValue> {
     js_sys::Reflect::set(
         &sym,
         &"code".into(),
-        &ascii_byte_string(symbol.symbology.code).into(),
+        &symbol.symbology.code.to_string().into(),
     )?;
     js_sys::Reflect::set(
         &sym,
         &"modifier".into(),
-        &ascii_byte_string(symbol.symbology.modifier).into(),
+        &symbol.symbology.modifier.to_string().into(),
     )?;
     js_sys::Reflect::set(
         &sym,
         &"ai_flag".into(),
-        &ai_flag_str(symbol.symbology.ai_flag).into(),
+        &symbol.symbology.ai_flag.to_string().into(),
     )?;
     js_sys::Reflect::set(&obj, &"symbology".into(), &sym)?;
 

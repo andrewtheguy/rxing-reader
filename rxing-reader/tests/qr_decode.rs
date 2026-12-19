@@ -3,7 +3,8 @@ use std::path::PathBuf;
 
 use image::ImageReader;
 use rxing_reader::{
-    AIFlag, Eci, ErrorCorrectionLevel, Mode, QrSymbol, decode_qr_codes_luma, rgba_to_luma,
+    AiFlag, Eci, ErrorCorrectionLevel, ImageError, Mode, QrSymbol, decode_qr_codes_luma,
+    rgba_to_luma,
 };
 
 fn load_image_as_rgba(relative_path: &str) -> (Vec<u8>, usize, usize) {
@@ -42,7 +43,7 @@ const FAST_QR_GENERATED_SCALE: usize = 4;
 struct FastQrGeneratedFixture {
     file_name: &'static str,
     payload: &'static [u8],
-    version: u32,
+    version: u8,
     error_correction_level: ErrorCorrectionLevel,
     mask: u8,
     modes: &'static [Mode],
@@ -55,7 +56,7 @@ impl FastQrGeneratedFixture {
     }
 
     fn expected_side_pixels(&self) -> usize {
-        let module_count = self.version as usize * 4 + 17;
+        let module_count = usize::from(self.version) * 4 + 17;
         (module_count + FAST_QR_GENERATED_MARGIN_MODULES * 2) * FAST_QR_GENERATED_SCALE
     }
 }
@@ -68,7 +69,7 @@ const FAST_QR_GENERATED_FIXTURES: &[FastQrGeneratedFixture] = &[
         error_correction_level: ErrorCorrectionLevel::L,
         mask: 0,
         modes: &[Mode::Numeric],
-        ecis: &[Eci::ISO8859_1],
+        ecis: &[Eci::Iso8859_1],
     },
     FastQrGeneratedFixture {
         file_name: "alphanumeric_m_v02_mask1.png",
@@ -77,7 +78,7 @@ const FAST_QR_GENERATED_FIXTURES: &[FastQrGeneratedFixture] = &[
         error_correction_level: ErrorCorrectionLevel::M,
         mask: 1,
         modes: &[Mode::Alphanumeric],
-        ecis: &[Eci::ISO8859_1],
+        ecis: &[Eci::Iso8859_1],
     },
     FastQrGeneratedFixture {
         file_name: "byte_q_v03_mask2.png",
@@ -104,7 +105,7 @@ const FAST_QR_GENERATED_FIXTURES: &[FastQrGeneratedFixture] = &[
         error_correction_level: ErrorCorrectionLevel::M,
         mask: 4,
         modes: &[Mode::Numeric],
-        ecis: &[Eci::ISO8859_1],
+        ecis: &[Eci::Iso8859_1],
     },
     FastQrGeneratedFixture {
         file_name: "alphanumeric_q_v06_mask5.png",
@@ -113,7 +114,7 @@ const FAST_QR_GENERATED_FIXTURES: &[FastQrGeneratedFixture] = &[
         error_correction_level: ErrorCorrectionLevel::Q,
         mask: 5,
         modes: &[Mode::Alphanumeric],
-        ecis: &[Eci::ISO8859_1],
+        ecis: &[Eci::Iso8859_1],
     },
     FastQrGeneratedFixture {
         file_name: "byte_l_v07_mask6.png",
@@ -140,7 +141,7 @@ const FAST_QR_GENERATED_FIXTURES: &[FastQrGeneratedFixture] = &[
         error_correction_level: ErrorCorrectionLevel::L,
         mask: 0,
         modes: &[Mode::Numeric],
-        ecis: &[Eci::ISO8859_1],
+        ecis: &[Eci::Iso8859_1],
     },
     FastQrGeneratedFixture {
         file_name: "alphanumeric_m_v27_mask1.png",
@@ -149,7 +150,7 @@ const FAST_QR_GENERATED_FIXTURES: &[FastQrGeneratedFixture] = &[
         error_correction_level: ErrorCorrectionLevel::M,
         mask: 1,
         modes: &[Mode::Alphanumeric],
-        ecis: &[Eci::ISO8859_1],
+        ecis: &[Eci::Iso8859_1],
     },
     FastQrGeneratedFixture {
         file_name: "byte_q_v40_mask2.png",
@@ -230,10 +231,9 @@ fn assert_fast_qr_fixture_symbol(
         "unexpected structured append metadata for {} combo={:?}",
         fixture.file_name, combo
     );
-    assert_eq!(symbol.symbology.code, b'Q');
-    assert_eq!(symbol.symbology.modifier, b'1');
-    assert_eq!(symbol.symbology.eci_modifier_offset, 1);
-    assert_eq!(symbol.symbology.ai_flag, AIFlag::None);
+    assert_eq!(symbol.symbology.code, 'Q');
+    assert_eq!(symbol.symbology.modifier, '1');
+    assert_eq!(symbol.symbology.ai_flag, AiFlag::None);
 }
 
 #[test]
@@ -449,10 +449,12 @@ fn binarizer_fallback_rescues_vignetted_with_global_primary() {
 #[test]
 fn rgba_length_mismatch_is_rejected() {
     let err = rgba_to_luma(&[0u8; 15], 2, 2).expect_err("expected length-mismatch error");
-    assert!(
-        err.to_string().contains("rgba length"),
-        "unexpected error: {}",
-        err
+    assert_eq!(
+        err,
+        ImageError::LengthMismatch {
+            expected: 16,
+            actual: 15
+        }
     );
 }
 

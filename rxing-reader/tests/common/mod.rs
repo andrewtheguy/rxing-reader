@@ -15,7 +15,7 @@ use std::thread;
 use std::time::Duration;
 
 use image::ImageReader;
-use rxing_reader::{AIFlag, QrSymbol, decode_qr_codes_luma, rgba_to_luma};
+use rxing_reader::{QrSymbol, decode_qr_codes_luma, rgba_to_luma};
 
 /// Decode settings, mirroring the knobs the library exposes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -248,16 +248,10 @@ pub fn describe(symbol: &QrSymbol) -> String {
         None => write!(out, " sa=-"),
     }
     .expect("write to string");
-    let ai_flag = match symbol.symbology.ai_flag {
-        AIFlag::None => "None",
-        AIFlag::GS1 => "GS1",
-        AIFlag::Aim => "Aim",
-    };
     write!(
         out,
-        " id=]{}{} ai={ai_flag} bytes=",
-        char::from(symbol.symbology.code),
-        char::from(symbol.symbology.modifier),
+        " id={} ai={} bytes=",
+        symbol.symbology, symbol.symbology.ai_flag
     )
     .expect("write to string");
     for byte in &symbol.bytes {
