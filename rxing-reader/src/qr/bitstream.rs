@@ -310,6 +310,9 @@ fn double_byte(
 
 /// Reads the assignment number of an ECI segment: one, two or three bytes, the length
 /// given by the leading bits of the first.
+///
+/// A number may come in more bytes than it needs: ISO/IEC 18004:2015, 7.4.2.2 prefers the
+/// shortest form and allows the others. ZXing and zxing-cpp turn the longer forms down.
 fn eci_designator(bits: &mut BitSource<'_>) -> Result<Eci, DecodeError> {
     let first = read(bits, 8)?;
     let number = if first & 0x80 == 0 {
