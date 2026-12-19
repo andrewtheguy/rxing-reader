@@ -147,7 +147,7 @@ binarizer fallback) are not exposed — the CLI hard-codes the
 ## Build and test
 
 ```sh
-cargo clippy --workspace --all-targets
+cargo clippy --workspace --all-targets -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items
 cargo test  --workspace --release
 

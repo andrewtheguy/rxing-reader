@@ -1,5 +1,5 @@
 - Strict no backward compatibility at all for any changes
-- run `cargo clippy --workspace --all-targets`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items` and `cargo test --workspace --release` after Rust code changes; a `cargo fmt` reformat alone runs none of them
+- run `cargo clippy --workspace --all-targets -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items` and `cargo test --workspace --release` after Rust code changes; a `cargo fmt` reformat alone runs none of them
 - run `npm run build` inside `rxing-wasm/` after changes that affect the published wasm package
 - Rust is kept as `cargo fmt` formats it under `rustfmt.toml`, and CI checks it
 - always invoke wasm-pack through npm/npx so it resolves to the version pinned in `rxing-wasm/package.json` / `rxing-wasm/package-lock.json`; never use a system-wide cargo-installed wasm-pack binary

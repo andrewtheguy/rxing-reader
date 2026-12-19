@@ -83,6 +83,7 @@ impl From<Vec<PatternType>> for PatternRow {
     }
 }
 
+#[derive(Debug)]
 pub struct PatternViewIterator<'a> {
     pattern_view: &'a PatternView<'a>,
     current_position: usize,
@@ -400,6 +401,7 @@ impl<T: Default + std::cmp::PartialEq> std::ops::IndexMut<usize> for BarAndSpace
 /// - `N`: number of bars/spaces
 /// - `SUM`: sum over all N elements (size of pattern in modules)
 /// - `IS_SPARCE`: whether or not the pattern contains '0's denoting 'wide' bars/spaces
+#[derive(Debug)]
 pub struct FixedPattern<const N: usize, const SUM: usize, const IS_SPARCE: bool = false> {
     data: [PatternType; N],
 }
