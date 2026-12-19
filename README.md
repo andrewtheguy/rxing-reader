@@ -78,7 +78,7 @@ asset attached to a [GitHub release](https://github.com/andrewtheguy/rxing-reade
 Pick a release tag, copy the asset URL, and install directly from it:
 
 ```sh
-npm install https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.14/andrewtheguy-rxing-wasm-0.0.14.tgz
+npm install https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.15/andrewtheguy-rxing-wasm-0.0.15.tgz
 ```
 
 Or pin it in `package.json` so `npm ci` is reproducible:
@@ -86,7 +86,7 @@ Or pin it in `package.json` so `npm ci` is reproducible:
 ```json
 {
   "dependencies": {
-    "@andrewtheguy/rxing-wasm": "https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.14/andrewtheguy-rxing-wasm-0.0.14.tgz"
+    "@andrewtheguy/rxing-wasm": "https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.15/andrewtheguy-rxing-wasm-0.0.15.tgz"
   }
 }
 ```
@@ -136,7 +136,7 @@ Download a prebuilt tarball from a [GitHub release](https://github.com/andrewthe
 and extract the `rxing-cli` binary:
 
 ```sh
-curl -L https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.14/rxing-cli-v0.0.14-linux-amd64.tar.gz \
+curl -L https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.15/rxing-cli-v0.0.15-linux-amd64.tar.gz \
   | tar -xz
 ./rxing-cli --help
 ```

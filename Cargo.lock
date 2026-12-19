@@ -874,7 +874,7 @@ dependencies = [
 
 [[package]]
 name = "rxing-cli"
-version = "0.0.14"
+version = "0.0.15"
 dependencies = [
  "anyhow",
  "base64",
@@ -888,7 +888,7 @@ dependencies = [
 
 [[package]]
 name = "rxing-reader"
-version = "0.0.14"
+version = "0.0.15"
 dependencies = [
  "image",
  "proptest",
@@ -898,7 +898,7 @@ dependencies = [
 
 [[package]]
 name = "rxing-wasm"
-version = "0.0.14"
+version = "0.0.15"
 dependencies = [
  "js-sys",
  "qrcode",
