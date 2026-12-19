@@ -97,10 +97,10 @@ impl Version {
             .get(ec_level.ec_blocks_index())
             .with_context(|| {
                 Error::invalid_argument(format!(
-                        "ErrorCorrectionLevel index {} out of range for {} EC blocks",
-                        ec_level.ec_blocks_index(),
-                        self.ec_blocks.len()
-                    ))
+                    "ErrorCorrectionLevel index {} out of range for {} EC blocks",
+                    ec_level.ec_blocks_index(),
+                    self.ec_blocks.len()
+                ))
             })
     }
 
@@ -115,9 +115,8 @@ impl Version {
         ensure!(
             dimension % DIMENSION_STEP == DIMENSION_REMAINDER && dimension >= MIN_DIMENSION,
             Error::invalid_format(format!(
-                    "QR dimension {dimension} is invalid (expected >= 21 and (dimension - 1) % 4 == 0)"
-                )
-            )
+                "QR dimension {dimension} is invalid (expected >= 21 and (dimension - 1) % 4 == 0)"
+            ))
         );
         Self::for_number(((dimension - DIMENSION_VERSION_OFFSET) / DIMENSION_STEP) as u32)
     }
@@ -184,7 +183,9 @@ impl Version {
             .context("building QR function-pattern matrix")?;
 
         // Top left finder pattern + separator + format
-        bit_matrix.set_region(0, 0, 9, 9).context("setting top-left finder pattern")?;
+        bit_matrix
+            .set_region(0, 0, 9, 9)
+            .context("setting top-left finder pattern")?;
 
         // Top right finder pattern + separator + format
         bit_matrix

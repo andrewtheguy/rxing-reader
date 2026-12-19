@@ -2,10 +2,7 @@ mod bitmatrix_parser;
 mod decoder;
 mod detector;
 
-use crate::{
-    Binarizer, BinaryBitmap, DecodeHints, QrSymbol,
-    common::detect::ConcentricPattern,
-};
+use crate::{Binarizer, BinaryBitmap, DecodeHints, QrSymbol, common::detect::ConcentricPattern};
 
 use self::{
     decoder::decode,

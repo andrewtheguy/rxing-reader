@@ -32,9 +32,9 @@ const ALPHANUMERIC_PAIR_BITS: usize = 11;
 const ALPHANUMERIC_SINGLE_BITS: usize = 6;
 const ALPHANUMERIC_RADIX: usize = 45;
 const ALPHANUMERIC_CHARS: [char; ALPHANUMERIC_RADIX] = [
-    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H',
-    'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
-    ' ', '$', '%', '*', '+', '-', '.', '/', ':',
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I',
+    'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', ' ', '$',
+    '%', '*', '+', '-', '.', '/', ':',
 ];
 const NUMERIC_DIGIT_GROUP_BITS: [usize; 4] = [0, 4, 7, 10];
 const FNC1_GROUP_SEPARATOR: u8 = 0x1D;
@@ -64,9 +64,8 @@ impl TryFrom<u32> for HanziSubset {
         match value {
             GB2312_SUBSET => Ok(Self::Gb2312),
             _ => bail!(Error::invalid_format(format!(
-                    "Unsupported HANZI subset {value} (only GB2312_SUBSET = {GB2312_SUBSET} is supported)"
-                )
-            )),
+                "Unsupported HANZI subset {value} (only GB2312_SUBSET = {GB2312_SUBSET} is supported)"
+            ))),
         }
     }
 }
@@ -82,13 +81,13 @@ impl TryFrom<u32> for AimApplicationIndicator {
 
     fn try_from(value: u32) -> Result<Self, Self::Error> {
         match value {
-            0..=AIM_NUMERIC_MAX => Ok(Self::Numeric(
-                usize::try_from(value).with_context(|| {
+            0..=AIM_NUMERIC_MAX => Ok(Self::Numeric(usize::try_from(value).with_context(
+                || {
                     Error::invalid_format(format!(
                         "AIM numeric indicator {value} does not fit in usize"
                     ))
-                })?,
-            )),
+                },
+            )?)),
             165..=190 | 197..=222 => Ok(Self::Alphabetic(
                 u8::try_from(value - AIM_ALPHA_OFFSET).with_context(|| {
                     Error::invalid_format(format!(
@@ -97,9 +96,8 @@ impl TryFrom<u32> for AimApplicationIndicator {
                 })?,
             )),
             _ => bail!(Error::invalid_format(format!(
-                    "Invalid AIM Application Indicator value {value} (expected 0..=99, 165..=190, or 197..=222)"
-                )
-            )),
+                "Invalid AIM Application Indicator value {value} (expected 0..=99, 165..=190, or 197..=222)"
+            ))),
         }
     }
 }
@@ -123,9 +121,8 @@ impl EciValueLength {
             return Ok(Self::ThreeBytes);
         }
         bail!(Error::invalid_format(format!(
-                "parse_eci_value: invalid leading byte 0x{first_byte:02X} (top bits do not match any ECI length encoding)"
-            )
-        ));
+            "parse_eci_value: invalid leading byte 0x{first_byte:02X} (top bits do not match any ECI length encoding)"
+        )));
     }
 }
 
@@ -134,7 +131,9 @@ fn read_bits_as_usize(bits: &mut BitSource, num_bits: usize, context: &str) -> R
         .read_bits(num_bits)
         .with_context(|| Error::invalid_format(format!("reading {context}")))?;
     usize::try_from(value).with_context(|| {
-        Error::invalid_format(format!("{context} does not fit in usize (num_bits={num_bits})"))
+        Error::invalid_format(format!(
+            "{context} does not fit in usize (num_bits={num_bits})"
+        ))
     })
 }
 
@@ -144,7 +143,9 @@ fn read_count(bits: &mut BitSource, num_bits: usize) -> Result<usize> {
 
 fn append_be_u16(result: &mut ECIStringBuilder, value: u32) -> Result<()> {
     let value = u16::try_from(value).with_context(|| {
-        Error::invalid_format(format!("double-byte character value 0x{value:X} out of range"))
+        Error::invalid_format(format!(
+            "double-byte character value 0x{value:X} out of range"
+        ))
     })?;
     let bytes = value.to_be_bytes();
     *result += bytes[0];
@@ -235,15 +236,12 @@ pub fn decode_byte_segment(
 }
 
 pub fn to_alphanumeric_char(value: usize) -> Result<char> {
-    ALPHANUMERIC_CHARS
-        .get(value)
-        .copied()
-        .with_context(|| {
-            Error::invalid_format(format!(
-                "to_alphanumeric_char: value {value} out of range (expected 0..{})",
-                ALPHANUMERIC_CHARS.len()
-            ))
-        })
+    ALPHANUMERIC_CHARS.get(value).copied().with_context(|| {
+        Error::invalid_format(format!(
+            "to_alphanumeric_char: value {value} out of range (expected 0..{})",
+            ALPHANUMERIC_CHARS.len()
+        ))
+    })
 }
 
 pub fn decode_alphanumeric_segment(
@@ -259,17 +257,18 @@ pub fn decode_alphanumeric_segment(
     while count > 1 {
         let next_two_chars_bits =
             read_bits_as_usize(bits, ALPHANUMERIC_PAIR_BITS, "alphanumeric pair value")?;
-        buffer.push(to_alphanumeric_char(next_two_chars_bits / ALPHANUMERIC_RADIX)?);
-        buffer.push(to_alphanumeric_char(next_two_chars_bits % ALPHANUMERIC_RADIX)?);
+        buffer.push(to_alphanumeric_char(
+            next_two_chars_bits / ALPHANUMERIC_RADIX,
+        )?);
+        buffer.push(to_alphanumeric_char(
+            next_two_chars_bits % ALPHANUMERIC_RADIX,
+        )?);
         count -= 2;
     }
     if count == 1 {
         // special case: one character left
-        let value = read_bits_as_usize(
-            bits,
-            ALPHANUMERIC_SINGLE_BITS,
-            "alphanumeric single value",
-        )?;
+        let value =
+            read_bits_as_usize(bits, ALPHANUMERIC_SINGLE_BITS, "alphanumeric single value")?;
         buffer.push(to_alphanumeric_char(value)?);
     }
     // See section 6.4.8.1, 6.4.8.2
@@ -317,12 +316,16 @@ pub fn decode_numeric_segment(
 }
 
 pub fn parse_eci_value(bits: &mut BitSource) -> Result<Eci> {
-    let first_byte = bits.read_bits(BYTE_BITS).context("reading ECI first byte")?;
+    let first_byte = bits
+        .read_bits(BYTE_BITS)
+        .context("reading ECI first byte")?;
     match EciValueLength::from_first_byte(first_byte)? {
         EciValueLength::OneByte => Eci::try_from(first_byte & ECI_ONE_BYTE_PAYLOAD_MASK)
             .context("decoding one-byte ECI assignment value"),
         EciValueLength::TwoBytes => {
-            let second_byte = bits.read_bits(BYTE_BITS).context("reading ECI second byte")?;
+            let second_byte = bits
+                .read_bits(BYTE_BITS)
+                .context("reading ECI second byte")?;
             Eci::try_from(((first_byte & ECI_TWO_BYTE_PAYLOAD_MASK) << BYTE_BITS) | second_byte)
                 .context("decoding two-byte ECI assignment value")
         }
@@ -457,8 +460,8 @@ pub fn decode_bit_stream(bytes: &[u8], version: &Version) -> Result<DecoderResul
                         Mode::Kanji => decode_kanji_segment(&mut bits, count, &mut result)?,
                         other => {
                             bail!(Error::invalid_format(format!(
-                                    "Invalid CodecMode {other:?} encountered in data segment (count={count})"
-                                )));
+                                "Invalid CodecMode {other:?} encountered in data segment (count={count})"
+                            )));
                         }
                     };
                 }
@@ -467,8 +470,7 @@ pub fn decode_bit_stream(bytes: &[u8], version: &Version) -> Result<DecoderResul
         Ok(())
     })();
 
-    let mut decoder_result =
-        DecoderResult::with_eci_string_builder(result).with_error(res.err());
+    let mut decoder_result = DecoderResult::with_eci_string_builder(result).with_error(res.err());
     decoder_result.set_modes(modes_seen);
     if let Some(info) = structured_append {
         decoder_result.set_structured_append(info);
@@ -479,7 +481,11 @@ pub fn decode_bit_stream(bytes: &[u8], version: &Version) -> Result<DecoderResul
 pub fn decode(bits: &BitMatrix) -> Result<DecoderResult> {
     ensure!(
         Version::has_valid_size(bits),
-        Error::invalid_format(format!("Invalid QR symbol size: {}x{}", bits.width(), bits.height()))
+        Error::invalid_format(format!(
+            "Invalid QR symbol size: {}x{}",
+            bits.width(),
+            bits.height()
+        ))
     );
     let format_info = read_format_information(bits).with_context(|| {
         Error::invalid_format(format!(
@@ -503,11 +509,11 @@ pub fn decode(bits: &BitMatrix) -> Result<DecoderResult> {
     ensure!(
         !codewords.is_empty(),
         Error::invalid_format(format!(
-                "Failed to read codewords for version {} ({}x{} symbol)",
-                version.number(),
-                bits.width(),
-                bits.height()
-            ))
+            "Failed to read codewords for version {} ({}x{} symbol)",
+            version.number(),
+            bits.width(),
+            bits.height()
+        ))
     );
 
     // Separate into data blocks
@@ -517,16 +523,15 @@ pub fn decode(bits: &BitMatrix) -> Result<DecoderResult> {
     ensure!(
         !data_blocks.is_empty(),
         Error::invalid_format(format!(
-                "Failed to get data blocks for version {} (codewords={}, ec_level={:?})",
-                version.number(),
-                codewords.len(),
-                format_info.error_correction_level
-            ))
+            "Failed to get data blocks for version {} (codewords={}, ec_level={:?})",
+            version.number(),
+            codewords.len(),
+            format_info.error_correction_level
+        ))
     );
 
     // Count total number of data bytes
-    let op =
-        |total_bytes, data_block: &DataBlock| total_bytes + data_block.num_data_codewords();
+    let op = |total_bytes, data_block: &DataBlock| total_bytes + data_block.num_data_codewords();
     let total_bytes = data_blocks.iter().fold(0, op);
     let mut result_bytes = vec![0u8; total_bytes];
     let mut result_iterator = 0;
@@ -545,8 +550,8 @@ pub fn decode(bits: &BitMatrix) -> Result<DecoderResult> {
     }
 
     // decode the contents of that stream of bytes
-    let decoder_result = decode_bit_stream(&result_bytes, version)
-        .context("decoding corrected QR bit stream")?;
+    let decoder_result =
+        decode_bit_stream(&result_bytes, version).context("decoding corrected QR bit stream")?;
     Ok(decoder_result.with_format(
         version.number(),
         format_info.error_correction_level,
@@ -575,13 +580,14 @@ impl DataBlock {
         ensure!(
             raw_codewords.len() == version.total_codewords(),
             Error::invalid_argument(format!(
-                    "raw codewords length {} does not match expected total codewords {}",
-                    raw_codewords.len(),
-                    version.total_codewords()
-                ))
+                "raw codewords length {} does not match expected total codewords {}",
+                raw_codewords.len(),
+                version.total_codewords()
+            ))
         );
 
-        let ec_blocks = version.ec_blocks_for_level(ec_level)
+        let ec_blocks = version
+            .ec_blocks_for_level(ec_level)
             .context("looking up QR error-correction blocks")?;
 
         let mut result = Vec::new();
@@ -589,8 +595,7 @@ impl DataBlock {
         for ec_block in ec_blocks.blocks() {
             for _ in 0..ec_block.count() {
                 let num_data_codewords = ec_block.data_codewords();
-                let num_block_codewords =
-                    ec_blocks.ec_codewords_per_block() + num_data_codewords;
+                let num_block_codewords = ec_blocks.ec_codewords_per_block() + num_data_codewords;
                 result.push(DataBlock::new(
                     num_data_codewords,
                     vec![0u8; num_block_codewords],
@@ -601,7 +606,9 @@ impl DataBlock {
 
         ensure!(
             !result.is_empty(),
-            Error::invalid_argument("result block list is empty; possible data corruption or misconfiguration")
+            Error::invalid_argument(
+                "result block list is empty; possible data corruption or misconfiguration"
+            )
         );
 
         let shorter_blocks_total_codewords = result[0].codewords.len();
@@ -649,7 +656,6 @@ impl DataBlock {
     fn num_data_codewords(&self) -> usize {
         self.num_data_codewords
     }
-
 }
 
 fn correct_errors(codeword_bytes: &mut [u8], num_data_codewords: usize) -> Result<()> {

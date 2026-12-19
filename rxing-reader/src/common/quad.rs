@@ -256,9 +256,9 @@ impl TryFrom<&[Point]> for Quadrilateral {
         anyhow::ensure!(
             value.len() == 4,
             Error::invalid_argument(format!(
-                    "quadrilateral requires exactly 4 points, got {}",
-                    value.len()
-                ))
+                "quadrilateral requires exactly 4 points, got {}",
+                value.len()
+            ))
         );
         Ok(Self([value[0], value[1], value[2], value[3]]))
     }

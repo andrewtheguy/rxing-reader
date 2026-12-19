@@ -130,10 +130,22 @@ mod tests {
 
     #[test]
     fn maps_format_bits_to_levels() {
-        assert_eq!(ErrorCorrectionLevel::for_bits(0).unwrap(), ErrorCorrectionLevel::M);
-        assert_eq!(ErrorCorrectionLevel::for_bits(1).unwrap(), ErrorCorrectionLevel::L);
-        assert_eq!(ErrorCorrectionLevel::for_bits(2).unwrap(), ErrorCorrectionLevel::H);
-        assert_eq!(ErrorCorrectionLevel::for_bits(3).unwrap(), ErrorCorrectionLevel::Q);
+        assert_eq!(
+            ErrorCorrectionLevel::for_bits(0).unwrap(),
+            ErrorCorrectionLevel::M
+        );
+        assert_eq!(
+            ErrorCorrectionLevel::for_bits(1).unwrap(),
+            ErrorCorrectionLevel::L
+        );
+        assert_eq!(
+            ErrorCorrectionLevel::for_bits(2).unwrap(),
+            ErrorCorrectionLevel::H
+        );
+        assert_eq!(
+            ErrorCorrectionLevel::for_bits(3).unwrap(),
+            ErrorCorrectionLevel::Q
+        );
         assert!(ErrorCorrectionLevel::for_bits(4).is_err());
     }
 }

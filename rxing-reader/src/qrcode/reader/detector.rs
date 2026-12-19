@@ -6,8 +6,7 @@ use crate::{
     common::{
         DefaultGridSampler, GridSampler, SamplerControl,
         detect::{
-            Matrix, append_bit, center_of_ring, find_concentric_pattern_corners,
-            find_left_guard_by,
+            Matrix, append_bit, center_of_ring, find_concentric_pattern_corners, find_left_guard_by,
         },
     },
     point, point_i,
@@ -20,9 +19,8 @@ use crate::{
         BitMatrix, PerspectiveTransform, Quadrilateral,
         detect::{
             BitMatrixCursorTrait, ConcentricPattern, Direction, EdgeTracer, FixedPattern,
-            PatternRow, PatternType, PatternView, RegressionLine, RegressionLineTrait,
-            intersect, is_pattern, locate_concentric_pattern, read_pattern_row,
-            read_symmetric_pattern,
+            PatternRow, PatternType, PatternView, RegressionLine, RegressionLineTrait, intersect,
+            is_pattern, locate_concentric_pattern, read_pattern_row, read_symmetric_pattern,
         },
     },
 };
@@ -402,22 +400,14 @@ fn estimate_tilt(fp: &FinderPatternSet) -> f64 {
     (max as f64) / (min as f64)
 }
 
-fn mod2_pix(
-    dimension: i32,
-    br_offset: Point,
-    pix: Quadrilateral,
-) -> Result<PerspectiveTransform> {
+fn mod2_pix(dimension: i32, br_offset: Point, pix: Quadrilateral) -> Result<PerspectiveTransform> {
     let mut quad = Quadrilateral::rectangle(dimension, dimension, Some(3.5));
     quad[2] -= br_offset;
 
     PerspectiveTransform::quadrilateral_to_quadrilateral(quad, pix)
 }
 
-fn locate_alignment_pattern(
-    image: &BitMatrix,
-    module_size: i32,
-    estimate: Point,
-) -> Option<Point> {
+fn locate_alignment_pattern(image: &BitMatrix, module_size: i32, estimate: Point) -> Option<Point> {
     for d in [
         point(0.0, 0.0),
         point(0.0, -1.0),
@@ -494,8 +484,7 @@ pub fn read_version(
 }
 
 fn module_dimension(dimension: i32) -> Result<usize> {
-    usize::try_from(dimension)
-        .with_context(|| Error::not_found("QR pattern was not detected"))
+    usize::try_from(dimension).with_context(|| Error::not_found("QR pattern was not detected"))
 }
 
 pub fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<DetectorResult> {
@@ -580,9 +569,8 @@ pub fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<DetectorRes
     )?;
 
     if dimension_usize >= Version::dimension_for_number(7) {
-        let version =
-            read_version(image, dimension_usize, mod_to_pix)
-                .with_context(|| Error::not_found("QR pattern was not detected"))?;
+        let version = read_version(image, dimension_usize, mod_to_pix)
+            .with_context(|| Error::not_found("QR pattern was not detected"))?;
         let version_dimension = version.dimension();
         let version_dimension_i32 = version_dimension as i32;
 
@@ -601,8 +589,8 @@ pub fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<DetectorRes
             )?;
         }
         let ap_m = version.alignment_pattern_centers(); // alignment pattern positions in modules
-        let mut ap_p = Matrix::new(ap_m.len(), ap_m.len())
-            .context("building alignment-pattern matrix")?; // found/guessed alignment pattern positions in pixels
+        let mut ap_p =
+            Matrix::new(ap_m.len(), ap_m.len()).context("building alignment-pattern matrix")?; // found/guessed alignment pattern positions in pixels
         let n = (ap_m.len()) - 1;
 
         // project the alignment pattern at module coordinates x/y to pixel coordinate based on current mod2_pix
@@ -743,18 +731,18 @@ pub fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<DetectorRes
                             x0 as f32, x1 as f32, y0 as f32, y1 as f32, None,
                         ),
                         Quadrilateral::from([
-                            ap_p
-                                .get(x, y)
-                                .with_context(|| Error::invalid_state("required internal state is missing"))?,
-                            ap_p
-                                .get(x + 1, y)
-                                .with_context(|| Error::invalid_state("required internal state is missing"))?,
-                            ap_p
-                                .get(x + 1, y + 1)
-                                .with_context(|| Error::invalid_state("required internal state is missing"))?,
-                            ap_p
-                                .get(x, y + 1)
-                                .with_context(|| Error::invalid_state("required internal state is missing"))?,
+                            ap_p.get(x, y).with_context(|| {
+                                Error::invalid_state("required internal state is missing")
+                            })?,
+                            ap_p.get(x + 1, y).with_context(|| {
+                                Error::invalid_state("required internal state is missing")
+                            })?,
+                            ap_p.get(x + 1, y + 1).with_context(|| {
+                                Error::invalid_state("required internal state is missing")
+                            })?,
+                            ap_p.get(x, y + 1).with_context(|| {
+                                Error::invalid_state("required internal state is missing")
+                            })?,
                         ]),
                     )?,
                 });

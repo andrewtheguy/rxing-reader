@@ -78,8 +78,8 @@ impl<LS: LuminanceSource> GlobalHistogramBinarizer<LS> {
     pub(super) fn build_black_matrix(source: &LS) -> Result<BitMatrix> {
         let width = source.width();
         let height = source.height();
-        let mut matrix = BitMatrix::new(width, height)
-            .context("building global histogram bit matrix")?;
+        let mut matrix =
+            BitMatrix::new(width, height).context("building global histogram bit matrix")?;
 
         // Quickly calculates the histogram by sampling four rows from the image. This proved to be
         // more robust on the blackbox tests than sampling a diagonal as we used to do.
@@ -87,7 +87,9 @@ impl<LS: LuminanceSource> GlobalHistogramBinarizer<LS> {
         for y in 1..5 {
             let row = height * y / 5;
             let local_luminances = source.row(row).with_context(|| {
-                Error::invalid_state(format!("luminance source returned no data for sampled row {row}"))
+                Error::invalid_state(format!(
+                    "luminance source returned no data for sampled row {row}"
+                ))
             })?;
             let right = (width * 4) / 5;
             for pixel in &local_luminances[(width / 5)..right] {
@@ -164,10 +166,8 @@ impl<LS: LuminanceSource> GlobalHistogramBinarizer<LS> {
         let mut x = second_peak;
         while x > first_peak {
             let from_first = x - first_peak;
-            let score = from_first
-                * from_first
-                * (second_peak - x)
-                * (max_bucket_count - buckets[x]);
+            let score =
+                from_first * from_first * (second_peak - x) * (max_bucket_count - buckets[x]);
             if best_valley_score.is_none_or(|best_score| score > best_score) {
                 best_valley = x;
                 best_valley_score = Some(score);

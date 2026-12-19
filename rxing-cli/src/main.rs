@@ -140,12 +140,13 @@ fn render(symbols: Vec<QrSymbol>, format: Format, binary: bool) -> Result<ExitCo
                 .map(|s| symbol_to_view(s, binary))
                 .collect();
             let mut stdout = io::stdout().lock();
-            let mut ser =
-                serde_json::Serializer::with_formatter(&mut stdout, AsciiOnlyFormatter);
+            let mut ser = serde_json::Serializer::with_formatter(&mut stdout, AsciiOnlyFormatter);
             entries
                 .serialize(&mut ser)
                 .context("writing JSON to stdout")?;
-            stdout.write_all(b"\n").context("writing trailing newline")?;
+            stdout
+                .write_all(b"\n")
+                .context("writing trailing newline")?;
             Ok(ExitCode::SUCCESS)
         }
     }
@@ -244,9 +245,7 @@ mod tests {
         // Default formatter behavior for "\n" and '"' must be preserved —
         // our override only handles non-ASCII; quotes/backslash/control
         // escapes come from the trait defaults.
-        let s = to_ascii_json(&StrField {
-            text: "a\n\"b",
-        });
+        let s = to_ascii_json(&StrField { text: "a\n\"b" });
         assert_eq!(s, r#"{"text":"a\n\"b"}"#);
     }
 }

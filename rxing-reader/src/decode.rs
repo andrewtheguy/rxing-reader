@@ -80,12 +80,12 @@ pub fn rgba_to_luma(rgba: &[u8], width: usize, height: usize) -> Result<Vec<u8>>
         ))
     );
     Ok(rgba
-        .chunks_exact(4)
-        .map(|p| {
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&[r, g, b, _]| {
             // ITU-R BT.601 luma weights (rounded).
-            let r = p[0] as u32;
-            let g = p[1] as u32;
-            let b = p[2] as u32;
+            let (r, g, b) = (r as u32, g as u32, b as u32);
             ((r * 299 + g * 587 + b * 114 + 500) / 1000) as u8
         })
         .collect())
@@ -171,8 +171,8 @@ pub fn decode_qr_codes_luma(
     let mut cur_h = height;
     loop {
         for &close in &[false, true] {
-            let source = Luma8LuminanceSource::new(cur_luma.as_ref(), cur_w, cur_h)
-                .with_context(|| {
+            let source =
+                Luma8LuminanceSource::new(cur_luma.as_ref(), cur_w, cur_h).with_context(|| {
                     format!("building luminance source for QR layer {cur_w}x{cur_h}")
                 })?;
             let results = decode_one_layer(
@@ -205,11 +205,7 @@ pub fn decode_qr_codes_luma(
 
 #[cfg(test)]
 mod tests {
-    use crate::{
-        QrSymbol,
-        common::detect::DecoderResult,
-        qrcode::ErrorCorrectionLevel,
-    };
+    use crate::{QrSymbol, common::detect::DecoderResult, qrcode::ErrorCorrectionLevel};
 
     #[test]
     fn rejects_invalid_decoder_result_even_when_format_metadata_exists() {

@@ -36,18 +36,16 @@ impl LuminanceSource for Luma8LuminanceSource<'_> {
 impl<'a> Luma8LuminanceSource<'a> {
     pub fn new(source: impl Into<Cow<'a, [u8]>>, width: usize, height: usize) -> Result<Self> {
         let data = source.into();
-        let expected = width
-            .checked_mul(height)
-            .with_context(|| {
-                Error::invalid_argument(format!(
-                    "Luma8LuminanceSource::new: image dimensions overflow usize ({width} x {height})"
-                ))
-            })?;
+        let expected = width.checked_mul(height).with_context(|| {
+            Error::invalid_argument(format!(
+                "Luma8LuminanceSource::new: image dimensions overflow usize ({width} x {height})"
+            ))
+        })?;
         ensure!(
             data.len() == expected,
             Error::invalid_argument(format!(
-                    "Luma8LuminanceSource::new: luma length {} != width*height ({expected})",
-                    data.len()
+                "Luma8LuminanceSource::new: luma length {} != width*height ({expected})",
+                data.len()
             ))
         );
         Ok(Self {
@@ -73,18 +71,16 @@ pub fn downscale_luma_buffer<'a>(
             "downscale_luma_buffer: factor must be at least 1 (got {factor})"
         )));
     }
-    let expected = width
-        .checked_mul(height)
-        .with_context(|| {
-            Error::invalid_argument(format!(
-                "downscale_luma_buffer: image dimensions overflow usize ({width} x {height})"
-            ))
-        })?;
+    let expected = width.checked_mul(height).with_context(|| {
+        Error::invalid_argument(format!(
+            "downscale_luma_buffer: image dimensions overflow usize ({width} x {height})"
+        ))
+    })?;
     ensure!(
         src.len() == expected,
         Error::invalid_argument(format!(
-                "downscale_luma_buffer: src.len() {} must equal width * height ({expected})",
-                src.len()
+            "downscale_luma_buffer: src.len() {} must equal width * height ({expected})",
+            src.len()
         ))
     );
     let new_w = width / factor;

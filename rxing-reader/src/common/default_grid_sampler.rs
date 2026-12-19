@@ -52,8 +52,8 @@ impl GridSampler for DefaultGridSampler {
             }
         }
 
-        let mut bits = BitMatrix::new(dimension_x, dimension_y)
-            .context("building sampled QR grid matrix")?;
+        let mut bits =
+            BitMatrix::new(dimension_x, dimension_y).context("building sampled QR grid matrix")?;
         for SamplerControl { p0, p1, transform } in controls {
             for y in (p0.y as usize)..(p1.y as usize) {
                 for x in (p0.x as usize)..(p1.x as usize) {

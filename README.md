@@ -34,10 +34,10 @@ use rxing_reader::{decode_qr_codes_luma, rgba_to_luma};
 
 fn main() {
     let img = ImageReader::open("qr.png").unwrap().decode().unwrap().to_rgba8();
-    let (w, h) = (img.width(), img.height());
+    let (w, h) = (img.width() as usize, img.height() as usize);
     let luma = rgba_to_luma(img.as_raw(), w, h).unwrap();
 
-    let results = decode_qr_codes_luma(
+    let symbols = decode_qr_codes_luma(
         &luma, w, h,
         /* try_harder            */ false,
         /* try_invert            */ false,
@@ -45,8 +45,8 @@ fn main() {
         /* max_number_of_symbols */ 0,
     ).unwrap();
 
-    for bytes in results {
-      println!("{}", String::from_utf8_lossy(&bytes));
+    for symbol in symbols {
+        println!("{}", String::from_utf8_lossy(&symbol.bytes));
     }
 }
 ```
@@ -58,7 +58,7 @@ asset attached to a [GitHub release](https://github.com/andrewtheguy/rxing-reade
 Pick a release tag, copy the asset URL, and install directly from it:
 
 ```sh
-npm install https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.3/andrewtheguy-rxing-wasm-0.0.3.tgz
+npm install https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.12/andrewtheguy-rxing-wasm-0.0.12.tgz
 ```
 
 Or pin it in `package.json` so `npm ci` is reproducible:
@@ -66,7 +66,7 @@ Or pin it in `package.json` so `npm ci` is reproducible:
 ```json
 {
   "dependencies": {
-    "@andrewtheguy/rxing-wasm": "https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.3/andrewtheguy-rxing-wasm-0.0.3.tgz"
+    "@andrewtheguy/rxing-wasm": "https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.12/andrewtheguy-rxing-wasm-0.0.12.tgz"
   }
 }
 ```
@@ -102,7 +102,7 @@ Download a prebuilt tarball from a [GitHub release](https://github.com/andrewthe
 and extract the `rxing-cli` binary:
 
 ```sh
-curl -L https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.6/rxing-cli-v0.0.6-linux-amd64.tar.gz \
+curl -L https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.12/rxing-cli-v0.0.12-linux-amd64.tar.gz \
   | tar -xz
 ./rxing-cli --help
 ```
@@ -118,22 +118,26 @@ output formats:
 
 ```sh
 # Plain text (default). Caps decode at 1 result; invalid UTF-8 bytes are
-# mapped to Latin-1 code points (byte = char). Exits 1 when no QR is found.
+# mapped to Latin-1 code points (byte = char). Exits 1 when no QR is found
+# (JSON prints `[]` and exits 0); any error exits 2.
 rxing-cli qr.png
 # jfghjghjghfkghjkghj
 
-# JSON. Returns every detection as an array; each entry has a `text`
-# field. Non-ASCII code points are escaped as `\uXXXX` so the wire
-# bytes are pure ASCII (matches Python `json.dumps(ensure_ascii=True)`).
+# JSON. Returns every detection as an array; each entry carries the QR
+# metadata (version, EC level, mask, modes, ECIs, symbology, and
+# `structured_append` when present) plus the payload as a `text` field.
+# Non-ASCII code points are escaped as `\uXXXX` so the wire bytes are pure
+# ASCII (matches Python `json.dumps(ensure_ascii=True)`).
 rxing-cli --format json https://example.com/qr.png
-# [{"text":"https://qr-code-styling.com"},{"text":"jfghjghjghfkghjkghj"}]
+# [{"version":3,"error_correction_level":"Q","mask":4,"modes":["Byte"],"ecis":["unknown"],"symbology":{"code":"Q","modifier":"1","ai_flag":"None"},"text":"https://qr-code-styling.com"},
+#  {"version":2,"error_correction_level":"M","mask":6,"modes":["Byte"],"ecis":["unknown"],"symbology":{"code":"Q","modifier":"1","ai_flag":"None"},"text":"jfghjghjghfkghjkghj"}]
 
 # JSON-only: pass --binary to emit every payload as base64 instead of
 # text. The choice applies uniformly to every detection in the call, so
 # consumers don't have to probe each entry for shape. Combining --binary
 # with --format text (or no --format) is rejected with an error.
 rxing-cli --format json --binary qr.png
-# [{"bytes_b64":"aGVsbG8="}]
+# [{"version":2,"error_correction_level":"M","mask":6,"modes":["Byte"],"ecis":["unknown"],"symbology":{"code":"Q","modifier":"1","ai_flag":"None"},"bytes_b64":"amZnaGpnaGpnaGZrZ2hqa2doag=="}]
 ```
 
 Decode-pipeline flags (`try_harder`, `try_invert`, binarizer choice,
@@ -144,6 +148,7 @@ binarizer fallback) are not exposed — the CLI hard-codes the
 
 ```sh
 cargo clippy --workspace --all-targets
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items
 cargo test  --workspace --release
 
 cd rxing-wasm

@@ -97,8 +97,8 @@ impl<LS: LuminanceSource> HybridBinarizer<LS> {
             let black_points =
                 Self::calculate_black_points(&luminances, sub_width, sub_height, width, height);
 
-            let mut new_matrix = BitMatrix::new(width, height)
-                .context("building hybrid binarizer bit matrix")?;
+            let mut new_matrix =
+                BitMatrix::new(width, height).context("building hybrid binarizer bit matrix")?;
             Self::calculate_threshold_for_block(
                 &luminances,
                 sub_width,
@@ -175,7 +175,7 @@ impl<LS: LuminanceSource> HybridBinarizer<LS> {
 
     /// Calculates a single black point for each block of pixels and saves it away.
     /// See the following thread for a discussion of this algorithm:
-    /// http://groups.google.com/group/zxing/browse_thread/thread/d06efa2c35a7ddc0
+    /// <http://groups.google.com/group/zxing/browse_thread/thread/d06efa2c35a7ddc0>
     fn calculate_black_points(
         luminances: &[u8],
         sub_width: usize,
@@ -243,8 +243,7 @@ impl<LS: LuminanceSource> HybridBinarizer<LS> {
                         // the boundaries is used for the interior.
 
                         // The (min < bp) is arbitrary but works better than other heuristics that were tried.
-                        let average_neighbor_black_point = (black_points
-                            [(y - 1) * sub_width + x]
+                        let average_neighbor_black_point = (black_points[(y - 1) * sub_width + x]
                             + (2 * black_points[y * sub_width + x - 1])
                             + black_points[(y - 1) * sub_width + x - 1])
                             / 4;

@@ -60,7 +60,7 @@ impl BitMatrix {
         ensure!(
             width >= 1 && height >= 1,
             Error::invalid_argument(format!(
-                    "BitMatrix::new: both dimensions must be greater than 0 (got width={width}, height={height})"
+                "BitMatrix::new: both dimensions must be greater than 0 (got width={width}, height={height})"
             ))
         );
         Ok(Self {
@@ -146,7 +146,7 @@ impl BitMatrix {
                     } else if bits_pos - row_start_pos != row_length {
                         let this_row_length = bits_pos - row_start_pos;
                         bail!(Error::invalid_argument(format!(
-                                "parse_strings: row lengths do not match (row {n_rows} has {this_row_length} cells, expected {row_length})"
+                            "parse_strings: row lengths do not match (row {n_rows} has {this_row_length} cells, expected {row_length})"
                         )));
                     }
                     row_start_pos = bits_pos;
@@ -163,8 +163,8 @@ impl BitMatrix {
                 bits_pos += 1;
             } else {
                 bail!(Error::invalid_argument(format!(
-                        "illegal character encountered: {}",
-                        &string_representation[pos..]
+                    "illegal character encountered: {}",
+                    &string_representation[pos..]
                 )));
             }
         }
@@ -176,13 +176,14 @@ impl BitMatrix {
             } else if bits_pos - row_start_pos != row_length {
                 let this_row_length = bits_pos - row_start_pos;
                 bail!(Error::invalid_argument(format!(
-                        "parse_strings: final row lengths do not match (row {n_rows} has {this_row_length} cells, expected {row_length})"
+                    "parse_strings: final row lengths do not match (row {n_rows} has {this_row_length} cells, expected {row_length})"
                 )));
             }
             n_rows += 1;
         }
 
-        let mut matrix = BitMatrix::new(row_length, n_rows).context("building parsed bit matrix")?;
+        let mut matrix =
+            BitMatrix::new(row_length, n_rows).context("building parsed bit matrix")?;
         for (i, bit) in bits.iter().enumerate().take(bits_pos) {
             if *bit {
                 matrix.set(i % row_length, i / row_length);
@@ -321,12 +322,13 @@ impl BitMatrix {
     /// - `mask`: XOR mask
     pub fn xor(&mut self, mask: &BitMatrix) -> Result<()> {
         ensure!(
-            self.width == mask.width && self.height == mask.height && self.row_size == mask.row_size,
+            self.width == mask.width
+                && self.height == mask.height
+                && self.row_size == mask.row_size,
             Error::invalid_argument(format!(
-                    "BitMatrix::xor: input matrix dimensions do not match (self={}x{} row_size={}, mask={}x{} row_size={})",
-                    self.width, self.height, self.row_size,
-                    mask.width, mask.height, mask.row_size,
-                ))
+                "BitMatrix::xor: input matrix dimensions do not match (self={}x{} row_size={}, mask={}x{} row_size={})",
+                self.width, self.height, self.row_size, mask.width, mask.height, mask.row_size,
+            ))
         );
         for y in 0..self.height {
             let offset = y * self.row_size;
@@ -351,12 +353,18 @@ impl BitMatrix {
     /// - `top`: The vertical position to begin at (inclusive)
     /// - `width`: The width of the region
     /// - `height`: The height of the region
-    pub fn set_region(&mut self, left: usize, top: usize, width: usize, height: usize) -> Result<()> {
+    pub fn set_region(
+        &mut self,
+        left: usize,
+        top: usize,
+        width: usize,
+        height: usize,
+    ) -> Result<()> {
         ensure!(
             height >= 1 && width >= 1,
             Error::invalid_argument(format!(
-                    "set_region: width and height must be at least 1 (got width={width}, height={height})"
-                ))
+                "set_region: width and height must be at least 1 (got width={width}, height={height})"
+            ))
         );
         let right = left.checked_add(width).with_context(|| {
             Error::invalid_argument(format!(
@@ -371,9 +379,9 @@ impl BitMatrix {
         ensure!(
             bottom <= self.height && right <= self.width,
             Error::invalid_argument(format!(
-                    "set_region: region (left={left}, top={top}, width={width}, height={height} -> right={right}, bottom={bottom}) does not fit inside matrix {}x{}",
-                    self.width, self.height,
-                ))
+                "set_region: region (left={left}, top={top}, width={width}, height={height} -> right={right}, bottom={bottom}) does not fit inside matrix {}x{}",
+                self.width, self.height,
+            ))
         );
         for y in top..bottom {
             let offset = y * self.row_size;
@@ -441,8 +449,8 @@ impl BitMatrix {
                 Ok(())
             }
             other => bail!(Error::invalid_argument(format!(
-                    "rotate: degrees must be 0, 90, 180, or 270 (got {degrees}, normalized to {other})"
-                ))),
+                "rotate: degrees must be 0, 90, 180, or 270 (got {degrees}, normalized to {other})"
+            ))),
         }
     }
 
@@ -584,9 +592,8 @@ impl BitMatrix {
         unset_string: &str,
         line_separator: &str,
     ) -> String {
-        let mut result = String::with_capacity(
-            self.height.saturating_mul(self.width.saturating_add(1)),
-        );
+        let mut result =
+            String::with_capacity(self.height.saturating_mul(self.width.saturating_add(1)));
         for y in 0..self.height {
             for x in 0..self.width {
                 result.push_str(if self.get(x, y) {
@@ -604,15 +611,15 @@ impl BitMatrix {
         ensure!(
             width != 0 && height != 0,
             Error::invalid_argument(format!(
-                    "crop: width and height must be greater than 0 (got width={width}, height={height})"
-                ))
+                "crop: width and height must be greater than 0 (got width={width}, height={height})"
+            ))
         );
         ensure!(
             left.saturating_add(width) <= self.width && top.saturating_add(height) <= self.height,
             Error::invalid_argument(format!(
-                    "crop: region (left={left}, top={top}, width={width}, height={height}) does not fit inside matrix {}x{}",
-                    self.width, self.height,
-                ))
+                "crop: region (left={left}, top={top}, width={width}, height={height}) does not fit inside matrix {}x{}",
+                self.width, self.height,
+            ))
         );
         let mut new_bm = BitMatrix::new(width, height).context("building cropped bit matrix")?;
         for y in top..top + height {

@@ -119,8 +119,9 @@ impl Mode {
     ///
     /// Returns an invalid-format error if `bits` does not correspond to a known mode.
     pub fn codec_mode_for_bits(bits: u32) -> Result<Self> {
-        Mode::try_from(bits)
-            .with_context(|| Error::invalid_format(format!("Invalid QR codec mode bits 0x{bits:X}")))
+        Mode::try_from(bits).with_context(|| {
+            Error::invalid_format(format!("Invalid QR codec mode bits 0x{bits:X}"))
+        })
     }
 }
 

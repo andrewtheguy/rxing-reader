@@ -7,10 +7,7 @@ pub(super) enum ReedSolomonError {
     TooManyErrors,
 }
 
-pub(super) fn correct_qr_errors(
-    received: &mut [u8],
-    num_data_codewords: usize,
-) -> Result<()> {
+pub(super) fn correct_qr_errors(received: &mut [u8], num_data_codewords: usize) -> Result<()> {
     let two_s = received
         .len()
         .checked_sub(num_data_codewords)
@@ -35,8 +32,7 @@ pub(super) fn correct_qr_errors(
     }
 
     let syndrome = poly_new(syndrome_coefficients);
-    let (sigma, omega) =
-        run_euclidean_algorithm(field, build_monomial(two_s, 1), syndrome, two_s)?;
+    let (sigma, omega) = run_euclidean_algorithm(field, build_monomial(two_s, 1), syndrome, two_s)?;
     let error_locations = find_error_locations(field, &sigma)?;
     let error_magnitudes = find_error_magnitudes(field, &omega, &error_locations)?;
 
@@ -183,10 +179,7 @@ fn run_euclidean_algorithm(
     ))
 }
 
-fn find_error_locations(
-    field: &QrField,
-    error_locator: &[u8],
-) -> Result<Vec<u8>> {
+fn find_error_locations(field: &QrField, error_locator: &[u8]) -> Result<Vec<u8>> {
     let num_errors = poly_degree(error_locator);
     if num_errors == 1 {
         return Ok(vec![poly_coefficient(error_locator, 1)]);
@@ -282,9 +275,9 @@ fn poly_eval(field: &QrField, poly: &[u8], value: u8) -> u8 {
         return poly_coefficient(poly, 0);
     }
     if value == 1 {
-        return poly.iter().fold(0, |accumulator, &coefficient| {
-            accumulator ^ coefficient
-        });
+        return poly
+            .iter()
+            .fold(0, |accumulator, &coefficient| accumulator ^ coefficient);
     }
 
     let mut result = poly[0];

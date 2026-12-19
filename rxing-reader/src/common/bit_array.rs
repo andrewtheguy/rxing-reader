@@ -130,7 +130,7 @@ impl BitArray {
         ensure!(
             end >= start && end <= len,
             Error::invalid_argument(format!(
-                    "set_range: start={start}, end={end} out of range for bit array of length {len}"
+                "set_range: start={start}, end={end} out of range for bit array of length {len}"
             ))
         );
         if end == start {
@@ -149,7 +149,7 @@ impl BitArray {
         ensure!(
             end >= start && end <= len,
             Error::invalid_argument(format!(
-                    "is_range: start={start}, end={end} out of range for bit array of length {len}"
+                "is_range: start={start}, end={end} out of range for bit array of length {len}"
             ))
         );
         if end == start {
@@ -188,9 +188,9 @@ impl BitArray {
         ensure!(
             self.bits.len() == other.bits.len(),
             Error::invalid_argument(format!(
-                    "xor: bit array sizes differ (self={}, other={})",
-                    self.bits.len(),
-                    other.bits.len(),
+                "xor: bit array sizes differ (self={}, other={})",
+                self.bits.len(),
+                other.bits.len(),
             ))
         );
         self.bits ^= &other.bits;

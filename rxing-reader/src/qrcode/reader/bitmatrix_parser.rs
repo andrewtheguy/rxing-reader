@@ -29,8 +29,7 @@ pub fn read_version(bit_matrix: &BitMatrix) -> Result<VersionRef> {
             "QR data is malformed: matrix size {}x{} is not a valid QR size",
             bit_matrix.width(),
             bit_matrix.height(),
-        )
-        )
+        ))
     })?;
 
     Version::for_number(number).context("resolving QR version from matrix size")
@@ -120,8 +119,8 @@ pub fn read_codewords(
     ensure!(
         actual_codewords == expected_codewords,
         Error::invalid_format(format!(
-                "QR data is malformed: expected {expected_codewords} codewords, found {actual_codewords}"
-            ))
+            "QR data is malformed: expected {expected_codewords} codewords, found {actual_codewords}"
+        ))
     );
 
     Ok(result)

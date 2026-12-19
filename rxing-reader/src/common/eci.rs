@@ -94,8 +94,8 @@ impl TryFrom<u32> for Eci {
         ensure!(
             value <= MAX_ECI_ASSIGNMENT_VALUE,
             Error::invalid_argument(format!(
-                    "ECI value {value} exceeds maximum assignment value {MAX_ECI_ASSIGNMENT_VALUE}"
-                ))
+                "ECI value {value} exceeds maximum assignment value {MAX_ECI_ASSIGNMENT_VALUE}"
+            ))
         );
 
         Ok(match value {

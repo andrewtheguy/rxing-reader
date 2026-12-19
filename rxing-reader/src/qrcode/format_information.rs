@@ -109,10 +109,7 @@ impl FormatInfoSource {
     }
 
     const fn is_mirrored(self) -> bool {
-        matches!(
-            self,
-            Self::MirroredPrimary | Self::MirroredSecondary
-        )
+        matches!(self, Self::MirroredPrimary | Self::MirroredSecondary)
     }
 }
 
