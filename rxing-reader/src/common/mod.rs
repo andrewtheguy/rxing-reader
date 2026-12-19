@@ -1,11 +1,4 @@
 pub(crate) use crate::bits::{BitMatrix, BitSource};
-pub(crate) use crate::geometry::{PerspectiveTransform, Quadrilateral};
-
-mod grid_sampler;
-pub(crate) use grid_sampler::*;
-
-mod default_grid_sampler;
-pub(crate) use default_grid_sampler::*;
 
 mod character_set;
 pub(crate) use character_set::*;

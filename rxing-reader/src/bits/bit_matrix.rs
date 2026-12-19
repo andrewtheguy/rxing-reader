@@ -143,25 +143,6 @@ impl BitMatrix {
             .flat_map(|&word| (0..WORD_BITS).map(move |bit| (word >> bit) & 1 != 0))
             .take(self.width)
     }
-
-    /// The bits of column `x`, from top to bottom.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `x` is not below the width.
-    pub(crate) fn column(&self, x: usize) -> impl Iterator<Item = bool> + '_ {
-        assert!(
-            x < self.width,
-            "column {x} of a {}-column matrix",
-            self.width
-        );
-        let mask = 1 << (x % WORD_BITS);
-        self.words
-            .iter()
-            .skip(x / WORD_BITS)
-            .step_by(self.words_per_row)
-            .map(move |&word| word & mask != 0)
-    }
 }
 
 #[cfg(test)]
@@ -342,20 +323,12 @@ mod tests {
             matrix.row(1).collect::<Vec<_>>(),
             [false, false, true, true]
         );
-        assert_eq!(matrix.column(0).collect::<Vec<_>>(), [true, false, true]);
-        assert_eq!(matrix.column(3).collect::<Vec<_>>(), [false, true, false]);
     }
 
     #[test]
     #[should_panic(expected = "row 3 of a 3-row matrix")]
     fn row_must_exist() {
         let _ = BitMatrix::new(4, 3).row(3);
-    }
-
-    #[test]
-    #[should_panic(expected = "column 4 of a 4-column matrix")]
-    fn column_must_exist() {
-        let _ = BitMatrix::new(4, 3).column(4);
     }
 
     #[test]
@@ -388,16 +361,11 @@ mod tests {
         }
 
         #[test]
-        fn rows_and_columns_agree_with_get((matrix, _) in matrix_and_bits()) {
+        fn rows_agree_with_get((matrix, _) in matrix_and_bits()) {
             for y in 0..matrix.height() {
                 let row: Vec<bool> = matrix.row(y).collect();
                 let expected: Vec<bool> = (0..matrix.width()).map(|x| matrix.get(x, y)).collect();
                 prop_assert_eq!(row, expected);
-            }
-            for x in 0..matrix.width() {
-                let column: Vec<bool> = matrix.column(x).collect();
-                let expected: Vec<bool> = (0..matrix.height()).map(|y| matrix.get(x, y)).collect();
-                prop_assert_eq!(column, expected);
             }
         }
 

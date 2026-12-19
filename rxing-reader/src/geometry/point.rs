@@ -69,6 +69,12 @@ impl Point {
         Self::new(self.x.floor(), self.y.floor())
     }
 
+    /// The centre of the pixel, or module, in column `x` of row `y`.
+    pub(crate) fn pixel_center(x: usize, y: usize) -> Self {
+        // exact for every index an image or a symbol can have
+        Self::new(x as f32 + 0.5, y as f32 + 0.5)
+    }
+
     /// The centre of the pixel that contains this point.
     pub(crate) fn centered(self) -> Self {
         Self::new(self.x.floor() + 0.5, self.y.floor() + 0.5)

@@ -10,8 +10,6 @@ pub(crate) enum Error {
     InvalidArgument { message: ErrorMessage },
     #[error("invalid state: {message}")]
     InvalidState { message: ErrorMessage },
-    #[error("not found: {message}")]
-    NotFound { message: ErrorMessage },
     #[error("invalid format: {message}")]
     InvalidFormat { message: ErrorMessage },
     #[error("checksum failed: {message}")]
@@ -27,12 +25,6 @@ impl Error {
 
     pub(crate) fn invalid_state(message: impl Into<ErrorMessage>) -> Self {
         Self::InvalidState {
-            message: message.into(),
-        }
-    }
-
-    pub(crate) fn not_found(message: impl Into<ErrorMessage>) -> Self {
-        Self::NotFound {
             message: message.into(),
         }
     }
