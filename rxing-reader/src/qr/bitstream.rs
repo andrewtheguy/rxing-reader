@@ -105,21 +105,37 @@ pub(super) fn decode(codewords: &[u8], version_number: u8) -> Result<Content, De
                 double_byte(&mut bits, count, &HANZI, &mut output.bytes)?;
             }
             Mode::Eci => output.designate(eci_designator(&mut bits)?),
+            // the header leads the symbol
             Mode::StructuredAppend => {
+                if !output.bytes.is_empty()
+                    || output.designated
+                    || ai_flag != AiFlag::None
+                    || structured_append.is_some()
+                {
+                    return Err(DecodeError::MisplacedStructuredAppend);
+                }
                 let [.., header, parity] = read(&mut bits, 16)?.to_be_bytes();
+                let (index, count) = (header >> 4, header & 0x0F);
+                if index > count {
+                    return Err(DecodeError::InvalidStructuredAppend);
+                }
                 structured_append = Some(StructuredAppend {
-                    index: header >> 4,
-                    count: header & 0x0F,
+                    index,
+                    count,
                     parity,
                 });
             }
+            // a symbol has one FNC1 marker at most, ahead of its data
             Mode::Fnc1FirstPosition => {
+                if !output.bytes.is_empty() || ai_flag != AiFlag::None {
+                    return Err(DecodeError::MisplacedFnc1);
+                }
                 modifier = '3';
                 ai_flag = AiFlag::Gs1;
             }
             Mode::Fnc1SecondPosition => {
-                if !output.bytes.is_empty() {
-                    return Err(DecodeError::MisplacedApplicationIndicator);
+                if !output.bytes.is_empty() || ai_flag != AiFlag::None {
+                    return Err(DecodeError::MisplacedFnc1);
                 }
                 application_indicator(read(&mut bits, 8)?, &mut output.bytes)?;
                 modifier = '5';
@@ -763,26 +779,32 @@ mod tests {
     }
 
     #[test]
-    fn application_indicator_after_data_is_rejected() {
-        let stream = Stream::new()
-            .push(BYTE, 4)
-            .push(1, 8)
-            .bytes(b"x")
-            .push(FNC1_SECOND, 4)
-            .push(37, 8);
-        assert_eq!(
-            stream.decode(1),
-            Err(DecodeError::MisplacedApplicationIndicator)
-        );
-        // headers and markers are no data
-        let stream = Stream::new()
-            .push(STRUCTURED_APPEND, 4)
-            .push(0, 16)
-            .push(ECI, 4)
-            .push(26, 8)
-            .push(FNC1_SECOND, 4)
-            .push(37, 8);
+    fn fnc1_after_data_or_another_fnc1_is_rejected() {
+        let byte = |stream: Stream| stream.push(BYTE, 4).push(1, 8).bytes(b"x");
+        let first = |stream: Stream| stream.push(FNC1_FIRST, 4);
+        let second = |stream: Stream| stream.push(FNC1_SECOND, 4).push(37, 8);
+        for (index, stream) in [
+            first(byte(Stream::new())),
+            second(byte(Stream::new())),
+            first(first(Stream::new())),
+            second(first(Stream::new())),
+            first(second(Stream::new())),
+            second(second(Stream::new())),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let result = byte(stream).decode(1);
+            assert_eq!(result, Err(DecodeError::MisplacedFnc1), "case {index}");
+        }
+
+        // headers and designators are no data
+        let header = Stream::new().push(STRUCTURED_APPEND, 4).push(0, 16);
+        let stream = second(header.push(ECI, 4).push(26, 8));
         assert_eq!(stream.decode(1).expect("an indicator").bytes, b"37");
+        let header = Stream::new().push(STRUCTURED_APPEND, 4).push(0, 16);
+        let content = first(header.push(ECI, 4).push(26, 8)).decode(1);
+        assert_eq!(content.expect("a marker").symbology.ai_flag, AiFlag::Gs1);
     }
 
     #[test]
@@ -808,6 +830,53 @@ mod tests {
         assert_eq!(content.bytes, b"x");
         assert_eq!(content.modes, [Mode::StructuredAppend, Mode::Byte]);
         assert_eq!(content.ecis, [Eci::Unknown]);
+    }
+
+    #[test]
+    fn structured_append_header_leads_the_symbol() {
+        let header = |stream: Stream| stream.push(STRUCTURED_APPEND, 4).push(0, 16);
+        let byte = |stream: Stream| stream.push(BYTE, 4).push(1, 8).bytes(b"x");
+        for (index, stream) in [
+            header(byte(Stream::new())),
+            header(header(Stream::new())),
+            header(Stream::new().push(ECI, 4).push(26, 8)),
+            header(Stream::new().push(FNC1_FIRST, 4)),
+            header(Stream::new().push(FNC1_SECOND, 4).push(37, 8)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(
+                byte(stream).decode(1),
+                Err(DecodeError::MisplacedStructuredAppend),
+                "case {index}"
+            );
+        }
+    }
+
+    #[test]
+    fn structured_append_position_lies_within_the_sequence() {
+        let header = |index: u32, count: u32| {
+            Stream::new()
+                .push(STRUCTURED_APPEND, 4)
+                .push(index, 4)
+                .push(count, 4)
+                .push(0, 8)
+        };
+        // the count is that of the symbols less one
+        for (index, count) in [(0, 0), (3, 3), (0, 15), (15, 15)] {
+            let content = header(index, count).decode(1).expect("a header");
+            let part = content.structured_append.expect("a header");
+            assert_eq!(u32::from(part.index), index);
+            assert_eq!(u32::from(part.count), count);
+        }
+        for (index, count) in [(1, 0), (4, 3), (15, 14)] {
+            assert_eq!(
+                header(index, count).decode(1),
+                Err(DecodeError::InvalidStructuredAppend),
+                "{index} of {count}"
+            );
+        }
     }
 
     #[test]

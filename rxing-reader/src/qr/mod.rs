@@ -39,8 +39,13 @@ pub(crate) enum DecodeError {
     InvalidAlphanumeric,
     /// An ECI designator that is malformed or out of range.
     InvalidEci,
-    /// FNC1 in second position, but data precedes it.
-    MisplacedApplicationIndicator,
+    /// An FNC1 marker that follows data or another FNC1 marker.
+    MisplacedFnc1,
+    /// A structured append header that follows data, an FNC1 marker, an ECI designator or
+    /// another such header.
+    MisplacedStructuredAppend,
+    /// A structured append header whose position lies beyond the end of its sequence.
+    InvalidStructuredAppend,
     /// An application indicator that is neither two digits nor a letter.
     InvalidApplicationIndicator,
 }
