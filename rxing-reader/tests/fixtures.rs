@@ -997,16 +997,6 @@ fn decodes_base45_alphanumeric_mode_qr_and_round_trips() {
     }
 }
 
-// TODO: add a Kanji-mode QR fixture (`qr_kanji.png`) and a matching test
-// asserting `symbol.modes == vec![Mode::Kanji]`. rxing-reader implements
-// `decode_kanji_segment` (Shift_JIS double-byte → UTF-16BE bytes per QR
-// spec) but there is no fixture exercising it end-to-end. Generation
-// requires a QR encoder that forces Kanji mode (the `qrcode` crate's
-// low-level `Bits::push_kanji_data` does this); commit the rendered PNG
-// to `tests/fixtures/qr_kanji.png` and pin both the bytes and the modes
-// metadata. The other supported data modes (Numeric, Alphanumeric, Byte)
-// are already covered above.
-
 #[test]
 fn base45_decode_round_trips_known_vectors() {
     // Sanity test on the in-test base45 decoder so a bug here doesn't masquerade
