@@ -4,9 +4,14 @@
   "version": "0.0.0",
   "scripts": {
     "build": "wasm-pack build --release --target web --scope andrewtheguy",
-    "test": "wasm-pack test --node"
+    "test": "wasm-pack test --node",
+    "test:e2e": "node --test --test-timeout=60000 e2e/browser.test.ts e2e/node.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@types/node": "24.19.5",
+    "playwright-core": "1.66.1",
+    "typescript": "7.1.2",
     "wasm-pack": "0.15.0"
   }
 }

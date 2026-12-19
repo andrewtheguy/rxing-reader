@@ -78,7 +78,7 @@ asset attached to a [GitHub release](https://github.com/andrewtheguy/rxing-reade
 Pick a release tag, copy the asset URL, and install directly from it:
 
 ```sh
-npm install https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.14/andrewtheguy-rxing-wasm-0.0.14.tgz
+npm install https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.15/andrewtheguy-rxing-wasm-0.0.15.tgz
 ```
 
 Or pin it in `package.json` so `npm ci` is reproducible:
@@ -86,7 +86,7 @@ Or pin it in `package.json` so `npm ci` is reproducible:
 ```json
 {
   "dependencies": {
-    "@andrewtheguy/rxing-wasm": "https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.14/andrewtheguy-rxing-wasm-0.0.14.tgz"
+    "@andrewtheguy/rxing-wasm": "https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.15/andrewtheguy-rxing-wasm-0.0.15.tgz"
   }
 }
 ```
@@ -136,7 +136,7 @@ Download a prebuilt tarball from a [GitHub release](https://github.com/andrewthe
 and extract the `rxing-cli` binary:
 
 ```sh
-curl -L https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.14/rxing-cli-v0.0.14-linux-amd64.tar.gz \
+curl -L https://github.com/andrewtheguy/rxing-reader/releases/download/v0.0.15/rxing-cli-v0.0.15-linux-amd64.tar.gz \
   | tar -xz
 ./rxing-cli --help
 ```
@@ -189,6 +189,8 @@ cd rxing-wasm
 npm install
 npm run build
 npm test
+npm run typecheck
+npm run test:e2e
 ```
 
 `npm run build` invokes the `wasm-pack` version pinned in
@@ -196,6 +198,12 @@ npm test
 `rxing-wasm/pkg/`; `npm test` runs the tests of the JavaScript bindings
 in Node. Always invoke `wasm-pack` through `npm`/`npx` so the pinned
 version is used; do not call a system-wide cargo-installed binary.
+
+`npm run test:e2e` drives the built package in headless Chrome, reading
+fixture images from a canvas in a page and in a worker, and under Node
+with no browser; `npm run typecheck` checks those tests against the
+package's `.d.ts`. Both need the build, and the first needs Google Chrome
+installed or `CHROME_PATH` set: see `rxing-wasm/e2e/README.md`.
 
 The library's tests are of four kinds: unit tests beside the code,
 property tests (`proptest`), round trips through an independent encoder
