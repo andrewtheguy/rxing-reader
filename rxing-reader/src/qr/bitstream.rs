@@ -658,6 +658,21 @@ mod tests {
         assert_eq!(content.ecis[0].to_string(), "170");
     }
 
+    /// The content is not in the ECI protocol, so the modifiers that announce it are not
+    /// reported.
+    #[test]
+    fn designating_a_character_set_leaves_the_symbology_modifier_alone() {
+        let eci = |stream: Stream| stream.push(ECI, 4).push(26, 8);
+        let plain = eci(Stream::new()).push(BYTE, 4).push(1, 8).bytes(b"x");
+        let gs1 = alphanumeric_segment(eci(Stream::new().push(FNC1_FIRST, 4)), "A");
+        let aim = alphanumeric_segment(eci(Stream::new()).push(FNC1_SECOND, 4).push(37, 8), "A");
+        for (stream, identifier) in [(plain, "]Q1"), (gs1, "]Q3"), (aim, "]Q5")] {
+            let content = stream.decode(1).expect("a designator");
+            assert_eq!(content.ecis, [Eci::Utf8]);
+            assert_eq!(content.symbology.to_string(), identifier);
+        }
+    }
+
     #[test]
     fn eci_designators_out_of_range_are_rejected() {
         assert_eq!(
