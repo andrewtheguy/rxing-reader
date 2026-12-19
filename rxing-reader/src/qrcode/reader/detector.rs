@@ -1,5 +1,4 @@
 use anyhow::{Context, Result, bail, ensure};
-use multimap::MultiMap;
 
 use crate::{
     Error,
@@ -147,11 +146,15 @@ pub fn find_finder_patterns(image: &BitMatrix, try_harder: bool) -> FinderPatter
 
 /// - `patterns`: list of ConcentricPattern objects, i.e. found finder pattern squares
 ///
-/// Returns list of plausible finder pattern sets, sorted by decreasing plausibility.
+/// Returns the plausible finder pattern sets: those with the smallest
+/// bottom-left pattern first and, among equally sized ones, the most plausible
+/// (closest to a right isosceles triangle) first. The order is fully
+/// determined by the input.
 pub fn generate_finder_pattern_sets(patterns: &mut FinderPatterns) -> FinderPatternSets {
     patterns.sort_by_key(|p| p.size);
 
-    let mut sets: MultiMap<u64, FinderPatternSet> = MultiMap::new();
+    // Each candidate with its deviation from a right isosceles triangle.
+    let mut sets: Vec<(f64, FinderPatternSet)> = Vec::new();
     let squared_distance = |a: ConcentricPattern, b: ConcentricPattern| {
         // The scaling of the distance by the b/a size ratio is a very coarse compensation for the shortening effect of
         // the camera projection on slanted symbols. The fact that the size of the finder pattern is proportional to the
@@ -236,30 +239,27 @@ pub fn generate_finder_pattern_sets(patterns: &mut FinderPatterns) -> FinderPatt
                     std::mem::swap(&mut a, &mut c);
                 }
 
-                // arbitrarily limit the number of potential sets
-                // (this has performance implications while limiting the maximal number of detected symbols)
-                sets.insert(
-                    d.to_bits(),
+                sets.push((
+                    d,
                     FinderPatternSet {
                         bl: *a,
                         tl: *b,
                         tr: *c,
                     },
-                );
+                ));
             }
         }
     }
 
-    // convert from multimap to vector
-    let mut res: FinderPatternSets = Vec::with_capacity(sets.len());
+    sets.sort_by(|(deviation_a, set_a), (deviation_b, set_b)| {
+        set_a
+            .bl
+            .size
+            .cmp(&set_b.bl.size)
+            .then(deviation_a.total_cmp(deviation_b))
+    });
 
-    for (_, v) in sets {
-        res.extend(v);
-    }
-
-    res.sort_by_key(|i| i.bl.size);
-
-    res
+    sets.into_iter().map(|(_, set)| set).collect()
 }
 
 fn estimate_module_size(
@@ -767,4 +767,72 @@ pub fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<DetectorRes
     )?;
     let result = DetectorResult::new(sampled);
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pattern(x: f32, y: f32, size: i32) -> ConcentricPattern {
+        ConcentricPattern {
+            p: point(x, y),
+            size,
+        }
+    }
+
+    /// Five equally sized patterns: an exact right isosceles triple plus two
+    /// strays that form further, less regular, candidate triples with it.
+    fn patterns_with_several_candidate_sets() -> FinderPatterns {
+        vec![
+            pattern(0.0, 0.0, 14),
+            pattern(100.0, 0.0, 14),
+            pattern(0.0, 100.0, 14),
+            pattern(104.0, 109.0, 14),
+            pattern(207.0, 3.0, 14),
+        ]
+    }
+
+    #[test]
+    fn finder_pattern_sets_come_out_in_the_same_order_every_time() {
+        let reference = generate_finder_pattern_sets(&mut patterns_with_several_candidate_sets());
+        assert!(
+            reference.len() >= 3,
+            "the arrangement must yield several candidates, got {}",
+            reference.len()
+        );
+        for _ in 0..50 {
+            let again = generate_finder_pattern_sets(&mut patterns_with_several_candidate_sets());
+            assert_eq!(again, reference);
+        }
+    }
+
+    #[test]
+    fn equally_sized_finder_pattern_sets_are_ordered_most_plausible_first() {
+        let sets = generate_finder_pattern_sets(&mut patterns_with_several_candidate_sets());
+        assert_eq!(
+            sets[0],
+            FinderPatternSet {
+                bl: pattern(0.0, 100.0, 14),
+                tl: pattern(0.0, 0.0, 14),
+                tr: pattern(100.0, 0.0, 14),
+            }
+        );
+    }
+
+    #[test]
+    fn finder_pattern_sets_with_a_smaller_bottom_left_pattern_come_first() {
+        let mut patterns = vec![
+            // A slightly irregular small triple...
+            pattern(0.0, 0.0, 10),
+            pattern(52.0, 0.0, 10),
+            pattern(0.0, 50.0, 10),
+            // ...and an exact large one, far enough away not to mix with it.
+            pattern(1000.0, 1000.0, 20),
+            pattern(1200.0, 1000.0, 20),
+            pattern(1000.0, 1200.0, 20),
+        ];
+        let sets = generate_finder_pattern_sets(&mut patterns);
+        let sizes: Vec<i32> = sets.iter().map(|set| set.bl.size).collect();
+        assert_eq!(sizes, [10, 20]);
+    }
 }
