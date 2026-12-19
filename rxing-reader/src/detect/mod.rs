@@ -12,7 +12,7 @@ mod pattern;
 mod sampler;
 
 pub(crate) use concentric::FinderPattern;
-pub(crate) use finder::{find_finder_patterns, group_finder_patterns};
+pub(crate) use finder::{MAX_IMAGE_SIDE, find_finder_patterns, group_finder_patterns};
 pub(crate) use grid::sample_symbol;
 
 /// Images for the tests of this module.

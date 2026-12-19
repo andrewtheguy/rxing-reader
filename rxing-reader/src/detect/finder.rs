@@ -17,7 +17,7 @@ pub(crate) struct FinderPatternSet {
 
 /// Images with a longer side are not searched: beyond it, pixel coordinates are no longer
 /// exact in the single precision arithmetic of the detector.
-const MAX_IMAGE_SIDE: usize = 1 << 24;
+pub(crate) const MAX_IMAGE_SIDE: usize = 1 << 24;
 
 /// The distance between scanned rows that still hits the three-module centre of the smallest
 /// pattern, one pixel per module.

@@ -3,7 +3,9 @@
 use crate::{
     binarize,
     bits::BitMatrix,
-    detect::{FinderPattern, find_finder_patterns, group_finder_patterns, sample_symbol},
+    detect::{
+        FinderPattern, MAX_IMAGE_SIDE, find_finder_patterns, group_finder_patterns, sample_symbol,
+    },
     image::LumaImage,
     options::{Binarizer, DecodeOptions},
     qr,
@@ -59,7 +61,12 @@ fn run_with(image: &LumaImage<'_>, options: &DecodeOptions, binarizer: Binarizer
     }
 }
 
+/// Turns `image` into black and white, unless it has too little contrast or is larger than
+/// the detector searches: such a matrix would only be built to be turned down.
 fn binarized(image: &LumaImage<'_>, binarizer: Binarizer) -> Option<BitMatrix> {
+    if image.width().max(image.height()) > MAX_IMAGE_SIDE {
+        return None;
+    }
     match binarizer {
         Binarizer::Hybrid => binarize::hybrid(image),
         Binarizer::GlobalHistogram => binarize::global_histogram(image),
@@ -109,4 +116,26 @@ fn decode_matrix(matrix: &BitMatrix, options: &DecodeOptions) -> Vec<QrSymbol> {
         }
     }
     symbols
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Binarizer, LumaImage, MAX_IMAGE_SIDE, binarized};
+
+    /// A strip of one pixel by `length`, half dark and half light.
+    fn strip(length: usize, upright: bool) -> LumaImage<'static> {
+        let mut pixels = vec![255; length];
+        pixels[..length / 2].fill(0);
+        let (width, height) = if upright { (1, length) } else { (length, 1) };
+        LumaImage::new(pixels, width, height).expect("as many pixels as the dimensions call for")
+    }
+
+    #[test]
+    fn layers_too_large_to_search_are_not_binarized() {
+        for binarizer in [Binarizer::Hybrid, Binarizer::GlobalHistogram] {
+            assert!(binarized(&strip(MAX_IMAGE_SIDE, false), binarizer).is_some());
+            assert!(binarized(&strip(MAX_IMAGE_SIDE + 1, false), binarizer).is_none());
+            assert!(binarized(&strip(MAX_IMAGE_SIDE + 1, true), binarizer).is_none());
+        }
+    }
 }
