@@ -175,7 +175,7 @@ impl<LS: LuminanceSource> HybridBinarizer<LS> {
 
     /// Calculates a single black point for each block of pixels and saves it away.
     /// See the following thread for a discussion of this algorithm:
-    /// http://groups.google.com/group/zxing/browse_thread/thread/d06efa2c35a7ddc0
+    /// <http://groups.google.com/group/zxing/browse_thread/thread/d06efa2c35a7ddc0>
     fn calculate_black_points(
         luminances: &[u8],
         sub_width: usize,

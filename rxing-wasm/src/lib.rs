@@ -2,7 +2,7 @@ use rxing_reader::{AIFlag, QrSymbol, decode_qr_codes_luma, rgba_to_luma};
 use wasm_bindgen::prelude::*;
 
 /// Render the single-byte ID portion (`code` / `modifier`) of a
-/// [`SymbologyIdentifier`] as a JS string: empty when the byte is zero,
+/// [`rxing_reader::SymbologyIdentifier`] as a JS string: empty when the byte is zero,
 /// otherwise the byte as an ASCII char.
 fn ascii_byte_string(b: u8) -> String {
     if b == 0 {
@@ -99,8 +99,7 @@ fn read_luma(
 ///   battery-critical live scanning, `true` for one-shot image-upload paths.
 /// - `max_number_of_symbols`: cap the number of symbols returned per pass.
 ///   Pass `0` to remove the cap. Pass `1` when only one detection is needed —
-///   lets the multi-decode loop short-circuit on the first valid result and
-///   skips micro QR / r_mqr fallbacks once a QR is found.
+///   lets the multi-decode loop short-circuit on the first valid result.
 ///
 /// Retry order when no results: original × invert →
 /// (try_harder: original-closed × invert → downscale 1× → 1× closed →
@@ -108,7 +107,8 @@ fn read_luma(
 /// wins; remaining passes are skipped.
 ///
 /// Rotation is handled natively by rxing's finder-pattern canonical
-/// reordering (`detector.rs:139-263`), so no explicit rotation-retry flag
+/// reordering (`generate_finder_pattern_sets` in
+/// `rxing-reader/src/qrcode/reader/detector.rs`), so no explicit rotation-retry flag
 /// is exposed — empirical testing showed the (now-removed) `try_rotate`
 /// loop produced zero additional decodes on every fixture in the test
 /// suite. Cameras held sideways / upside-down decode identically to
