@@ -105,9 +105,11 @@ impl CharacterSet {
                     Error::invalid_format("Invalid UTF-32BE: trailing bytes")
                 );
                 input
-                    .chunks_exact(4)
-                    .map(|c| {
-                        let val = u32::from_be_bytes([c[0], c[1], c[2], c[3]]);
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|&c| {
+                        let val = u32::from_be_bytes(c);
                         char::from_u32(val)
                             .with_context(|| Error::invalid_format("Invalid UTF-32BE"))
                     })
@@ -119,9 +121,11 @@ impl CharacterSet {
                     Error::invalid_format("Invalid UTF-32LE: trailing bytes")
                 );
                 input
-                    .chunks_exact(4)
-                    .map(|c| {
-                        let val = u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|&c| {
+                        let val = u32::from_le_bytes(c);
                         char::from_u32(val)
                             .with_context(|| Error::invalid_format("Invalid UTF-32LE"))
                     })

@@ -629,8 +629,10 @@ fn qr_code_complex_rotated_jpg_requires_try_harder() {
 const QR_SAMPLE_TEXT: &[u8] = b"jfghjghjghfkghjkghj";
 
 fn invert_rgba(rgba: &[u8]) -> Vec<u8> {
-    rgba.chunks_exact(4)
-        .flat_map(|p| [255 - p[0], 255 - p[1], 255 - p[2], p[3]])
+    rgba.as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|&[r, g, b, a]| [255 - r, 255 - g, 255 - b, a])
         .collect()
 }
 
