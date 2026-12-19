@@ -75,6 +75,11 @@ pub(crate) enum Shape {
 const ALL_NEIGHBOURS: u32 = 0b1_1110_1111;
 
 /// The bit for the neighbour at `offset`, whose components are -1, 0 or 1.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the sum is a whole number from 0 to 8"
+)]
 fn neighbour_bit(offset: Point) -> u32 {
     1 << (4.0 + offset.dot(Point::new(1.0, 3.0))) as u32
 }
@@ -353,7 +358,7 @@ pub(crate) fn locate_finder_pattern(
 
     Some(FinderPattern {
         center: refine_center(image, cursor.position, range)?,
-        size: (widest + narrowest) / 2,
+        size: i32::midpoint(widest, narrowest),
     })
 }
 
@@ -445,7 +450,7 @@ mod tests {
         for module in [1, 2, 3, 4, 7] {
             let image = finder_image(module);
             let middle = 5.5 * module as f32;
-            let range = 3 * 7 * module as i32;
+            let range = 3 * 7 * i32::try_from(module).unwrap();
             // every pixel of the dark centre is a valid starting point
             for y in 4 * module..7 * module {
                 for x in 4 * module..7 * module {
@@ -455,7 +460,7 @@ mod tests {
                     assert_eq!(found.center, Point::new(middle, middle));
                     // a pattern of an even width has no middle pixel, which leaves one of
                     // the diagonals through the pixel next to it a step short
-                    let width = 7 * module as i32;
+                    let width = 7 * i32::try_from(module).unwrap();
                     let expected = if module % 2 == 0 { width - 1 } else { width };
                     assert_eq!(found.size, expected);
                 }
@@ -466,7 +471,7 @@ mod tests {
     #[test]
     fn finder_pattern_needs_all_its_rings() {
         let module = 4;
-        let range = 3 * 7 * module as i32;
+        let range = 3 * 7 * i32::try_from(module).unwrap();
         let estimate = Point::new(22.0, 22.0);
         assert!(locate_finder_pattern(&finder_image(module), estimate, range).is_some());
 
@@ -637,8 +642,13 @@ mod tests {
         for module in [2, 4, 6] {
             let image = finder_image(module);
             let middle = 5.5 * module as f32;
-            let corners = ring_corners(&image, Point::new(middle, middle), 7 * module as i32, 2)
-                .unwrap_or_else(|| panic!("module {module}"));
+            let corners = ring_corners(
+                &image,
+                Point::new(middle, middle),
+                7 * i32::try_from(module).unwrap(),
+                2,
+            )
+            .unwrap_or_else(|| panic!("module {module}"));
 
             // the middle of the dark ring is three modules from the centre
             let reach = 3.0 * module as f32;

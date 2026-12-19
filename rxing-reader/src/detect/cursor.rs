@@ -226,8 +226,15 @@ impl<'a> RunCounter<'a> {
         }
         let width = i32::try_from(image.width()).ok()?;
         let height = i32::try_from(image.height()).ok()?;
-        // inside the image, so truncation gives the pixel indices
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "the whole part of a position inside the image is a pixel index"
+        )]
         let (x, y) = (cursor.position.x as i32, cursor.position.y as i32);
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a direction along an axis has the components -1, 0 and 1"
+        )]
         let (dx, dy) = (cursor.direction.x as i32, cursor.direction.y as i32);
 
         let steps_within = |position: i32, step: i32, size: i32| match step {
@@ -428,11 +435,16 @@ mod tests {
     }
 
     /// Walks the outline until the cursor is back at its start, returning the pixels visited.
-    fn walk_outline(mut cursor: Cursor<'_>, side: Side, skip_corner: bool) -> Vec<(i32, i32)> {
+    fn walk_outline(mut cursor: Cursor<'_>, side: Side, skip_corner: bool) -> Vec<(usize, usize)> {
         let start = cursor.position;
         let mut visited = Vec::new();
         loop {
-            visited.push((cursor.position.x as i32, cursor.position.y as i32));
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "the whole part of a position inside the image is a pixel index"
+            )]
+            visited.push((cursor.position.x as usize, cursor.position.y as usize));
             assert!(cursor.step_along_edge(side, skip_corner));
             assert!(visited.len() < 100, "outline walk does not close");
             if cursor.position == start {
@@ -471,11 +483,7 @@ mod tests {
         let visited = walk_outline(cursor, Side::Right, false);
         // every white pixel touching the block, corners included
         assert_eq!(visited.len(), 18);
-        assert!(
-            visited
-                .iter()
-                .all(|&(x, y)| !image.get(x as usize, y as usize))
-        );
+        assert!(visited.iter().all(|&(x, y)| !image.get(x, y)));
         for corner in [(0, 0), (5, 0), (5, 4), (0, 4)] {
             assert!(visited.contains(&corner), "{corner:?}");
         }
@@ -496,7 +504,7 @@ mod tests {
         assert!(!cursor.step_along_edge(Side::Right, true));
     }
 
-    fn counter_at<'a>(image: &'a BitMatrix, x: f32, y: f32, heading: Point) -> RunCounter<'a> {
+    fn counter_at(image: &BitMatrix, x: f32, y: f32, heading: Point) -> RunCounter<'_> {
         RunCounter::new(&Cursor::new(image, Point::new(x, y), heading)).unwrap()
     }
 

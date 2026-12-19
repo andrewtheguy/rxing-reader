@@ -1,6 +1,6 @@
 //! Reads QR codes from images.
 //!
-//! The crate takes a grayscale image and returns the content of every QR symbol it finds,
+//! The crate takes a greyscale image and returns the content of every QR symbol it finds,
 //! along with how each was encoded. It reads symbols of all forty versions, at any rotation,
 //! mirrored or inverted; it does not read Micro QR or rMQR symbols and it does not write
 //! symbols.
@@ -26,6 +26,9 @@
 //!
 //! This is a fork of [rxing](https://github.com/rxing-core/rxing), itself a port of ZXing
 //! and zxing-cpp, cut down to reading QR codes.
+
+// The unit tests compare coordinates that are exact by construction.
+#![cfg_attr(test, allow(clippy::float_cmp))]
 
 mod binarize;
 mod bits;

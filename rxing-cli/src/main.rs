@@ -1,3 +1,9 @@
+//! `rxing-cli`: reads the QR codes in an image file, or in an image behind an http(s) URL,
+//! and prints what they hold as text or as JSON.
+//!
+//! The exit code is 0 when a symbol was printed (and always for JSON, which prints `[]` for
+//! none), 1 when the image holds no symbol, and 2 for any error.
+
 use std::io::{self, Cursor, Read, Write};
 use std::num::NonZeroUsize;
 use std::process::ExitCode;
@@ -65,7 +71,7 @@ fn run() -> Result<ExitCode> {
         Format::Json => None,
     };
     let symbols = decode_symbols(&rgba, w, h, max_symbols)?;
-    render(symbols, cli.format, cli.binary)
+    render(&symbols, cli.format, cli.binary)
 }
 
 fn load_bytes(source: &str) -> Result<Vec<u8>> {
@@ -132,9 +138,9 @@ fn decode_symbols(
     Ok(decode(&image, &options))
 }
 
-fn render(symbols: Vec<QrSymbol>, format: Format, binary: bool) -> Result<ExitCode> {
+fn render(symbols: &[QrSymbol], format: Format, binary: bool) -> Result<ExitCode> {
     match format {
-        Format::Text => match symbols.into_iter().next() {
+        Format::Text => match symbols.first() {
             None => Ok(ExitCode::from(1)),
             Some(symbol) => {
                 println!("{}", json_view::bytes_to_text(&symbol.bytes));
@@ -143,8 +149,8 @@ fn render(symbols: Vec<QrSymbol>, format: Format, binary: bool) -> Result<ExitCo
         },
         Format::Json => {
             let entries: Vec<SymbolView> = symbols
-                .into_iter()
-                .map(|s| symbol_to_view(s, binary))
+                .iter()
+                .map(|symbol| symbol_to_view(symbol, binary))
                 .collect();
             let mut stdout = io::stdout().lock();
             let mut ser = serde_json::Serializer::with_formatter(&mut stdout, AsciiOnlyFormatter);

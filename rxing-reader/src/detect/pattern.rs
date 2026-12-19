@@ -34,7 +34,12 @@ where
     }
     // compared in single precision like the reference implementation, so that borderline
     // patterns are judged the same way
-    if quiet_zone.is_some_and(|quiet_zone| quiet_zone < MIN_QUIET_ZONE * light_module as f32) {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the width of a module, which single precision holds"
+    )]
+    let narrowest_quiet_zone = MIN_QUIET_ZONE * light_module as f32;
+    if quiet_zone.is_some_and(|quiet_zone| quiet_zone < narrowest_quiet_zone) {
         return false;
     }
 

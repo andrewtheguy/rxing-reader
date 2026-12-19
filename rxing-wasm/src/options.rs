@@ -75,13 +75,13 @@ pub(crate) fn parse<K: AsRef<str>>(
         let key = key.as_ref();
         // unknown names are turned down even when undefined: they are likely misspelt
         let set: fn(DecodeOptions, Value) -> Result<DecodeOptions, OptionsError> = match key {
-            "try_harder" => |options, value| Ok(options.try_harder(boolean("try_harder", value)?)),
-            "try_invert" => |options, value| Ok(options.try_invert(boolean("try_invert", value)?)),
+            "try_harder" => |options, value| Ok(options.try_harder(boolean("try_harder", &value)?)),
+            "try_invert" => |options, value| Ok(options.try_invert(boolean("try_invert", &value)?)),
             "binarizer" => |options, value| Ok(options.binarizer(binarizer(value)?)),
             "binarizer_fallback" => |options, value| {
-                Ok(options.binarizer_fallback(boolean("binarizer_fallback", value)?))
+                Ok(options.binarizer_fallback(boolean("binarizer_fallback", &value)?))
             },
-            "max_symbols" => |options, value| Ok(options.max_symbols(Some(max_symbols(value)?))),
+            "max_symbols" => |options, value| Ok(options.max_symbols(Some(max_symbols(&value)?))),
             _ => return Err(OptionsError::UnknownOption(key.to_owned())),
         };
         if value != Value::Undefined {
@@ -91,8 +91,8 @@ pub(crate) fn parse<K: AsRef<str>>(
     Ok(options)
 }
 
-fn boolean(option: &'static str, value: Value) -> Result<bool, OptionsError> {
-    match value {
+fn boolean(option: &'static str, value: &Value) -> Result<bool, OptionsError> {
+    match *value {
         Value::Boolean(value) => Ok(value),
         _ => Err(OptionsError::WrongType {
             option,
@@ -115,8 +115,8 @@ fn binarizer(value: Value) -> Result<Binarizer, OptionsError> {
     }
 }
 
-fn max_symbols(value: Value) -> Result<NonZeroUsize, OptionsError> {
-    let Value::Number(number) = value else {
+fn max_symbols(value: &Value) -> Result<NonZeroUsize, OptionsError> {
+    let Value::Number(number) = *value else {
         return Err(OptionsError::WrongType {
             option: "max_symbols",
             expected: "a number",
@@ -125,7 +125,11 @@ fn max_symbols(value: Value) -> Result<NonZeroUsize, OptionsError> {
     if !number.is_finite() || number.fract() != 0.0 || number < 1.0 {
         return Err(OptionsError::InvalidMaxSymbols);
     }
-    // saturating: a limit beyond what `usize` holds is as good as the largest one
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a positive whole number, and one beyond `usize` is as good as the largest"
+    )]
     let limit = number as usize;
     NonZeroUsize::new(limit).ok_or(OptionsError::InvalidMaxSymbols)
 }

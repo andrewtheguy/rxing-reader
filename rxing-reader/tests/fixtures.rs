@@ -1,8 +1,11 @@
+//! Images of real symbols: photographs, screenshots and generated codes, and which options
+//! each of them needs to be read.
+
 use std::collections::HashSet;
+use std::num::NonZeroUsize;
 use std::path::PathBuf;
 
 use image::ImageReader;
-use std::num::NonZeroUsize;
 
 use rxing_reader::{
     AiFlag, Binarizer, DecodeOptions, Eci, ErrorCorrectionLevel, ImageError, LumaImage, Mode,
@@ -282,22 +285,20 @@ fn decodes_qr_sample_png_in_every_combination() {
     let (rgba, w, h) = load_image_as_rgba("tests/fixtures/qr_sample.png");
     for combo in ALL_COMBOS {
         let symbol = decode_combo_symbol(&rgba, w, h, combo)
-            .unwrap_or_else(|| panic!("qr_sample.png failed to decode for combo={:?}", combo));
+            .unwrap_or_else(|| panic!("qr_sample.png failed to decode for combo={combo:?}"));
         assert_eq!(
             symbol.bytes.as_slice(),
             b"jfghjghjghfkghjkghj",
-            "unexpected bytes for combo={:?}",
-            combo
+            "unexpected bytes for combo={combo:?}"
         );
         // Metadata pinned from a one-off observation against the fixture so
         // future decoder regressions (mis-reading version / EC / mask /
         // mode) trip the test.
-        assert_eq!(symbol.version, 2, "version for combo={:?}", combo);
+        assert_eq!(symbol.version, 2, "version for combo={combo:?}");
         assert_eq!(
             symbol.modes,
             vec![Mode::Byte],
-            "expected Byte mode for combo={:?}",
-            combo
+            "expected Byte mode for combo={combo:?}"
         );
     }
 }
@@ -306,14 +307,12 @@ fn decodes_qr_sample_png_in_every_combination() {
 fn decodes_qr_code_complex_png_in_every_combination() {
     let (rgba, w, h) = load_image_as_rgba("tests/fixtures/qr_code_complex.png");
     for combo in ALL_COMBOS {
-        let bytes = decode_combo(&rgba, w, h, combo).unwrap_or_else(|| {
-            panic!("qr_code_complex.png failed to decode for combo={:?}", combo)
-        });
+        let bytes = decode_combo(&rgba, w, h, combo)
+            .unwrap_or_else(|| panic!("qr_code_complex.png failed to decode for combo={combo:?}"));
         assert_eq!(
             bytes.as_slice(),
             b"https://qr-code-styling.com",
-            "unexpected bytes for combo={:?}",
-            combo
+            "unexpected bytes for combo={combo:?}"
         );
     }
 }
@@ -323,18 +322,14 @@ fn decodes_real_fountain_byte_mode_fixture_in_every_combination() {
     let (rgba, w, h) = load_image_as_rgba("tests/fixtures/fountain_binary_real.png");
     for combo in ALL_COMBOS {
         let symbol = decode_combo_symbol(&rgba, w, h, combo).unwrap_or_else(|| {
-            panic!(
-                "fountain_binary_real.png failed to decode for combo={:?}",
-                combo
-            )
+            panic!("fountain_binary_real.png failed to decode for combo={combo:?}")
         });
         // Binary fountain payload starts with magic bytes 0xff 0xfd; the bytes-only
         // path returns the raw QR BYTE-mode payload without any UTF-8/Latin-1 mangling.
         assert_eq!(
             &symbol.bytes[..2],
             [0xff, 0xfd],
-            "wrong magic prefix for combo={:?}",
-            combo
+            "wrong magic prefix for combo={combo:?}"
         );
         assert!(
             symbol.modes.contains(&Mode::Byte),
@@ -359,22 +354,17 @@ fn qr_sample_inverted_png_requires_try_invert() {
         let result = decode_combo(&rgba, w, h, combo);
         if try_invert {
             let bytes = result.unwrap_or_else(|| {
-                panic!(
-                    "qr_sample_inverted.png expected to decode for combo={:?}",
-                    combo
-                )
+                panic!("qr_sample_inverted.png expected to decode for combo={combo:?}")
             });
             assert_eq!(
                 bytes.as_slice(),
                 b"jfghjghjghfkghjkghj",
-                "unexpected bytes for combo={:?}",
-                combo
+                "unexpected bytes for combo={combo:?}"
             );
         } else {
             assert!(
                 result.is_none(),
-                "qr_sample_inverted.png expected to NOT decode without try_invert for combo={:?}",
-                combo
+                "qr_sample_inverted.png expected to NOT decode without try_invert for combo={combo:?}"
             );
         }
     }
@@ -394,22 +384,17 @@ fn qr_sample_small_in_canvas_png_requires_try_harder() {
         let result = decode_combo(&rgba, w, h, combo);
         if try_harder {
             let bytes = result.unwrap_or_else(|| {
-                panic!(
-                    "qr_sample_small_in_canvas.png expected to decode for combo={:?}",
-                    combo
-                )
+                panic!("qr_sample_small_in_canvas.png expected to decode for combo={combo:?}")
             });
             assert_eq!(
                 bytes.as_slice(),
                 b"jfghjghjghfkghjkghj",
-                "unexpected bytes for combo={:?}",
-                combo
+                "unexpected bytes for combo={combo:?}"
             );
         } else {
             assert!(
                 result.is_none(),
-                "qr_sample_small_in_canvas.png expected to NOT decode without try_harder for combo={:?}",
-                combo
+                "qr_sample_small_in_canvas.png expected to NOT decode without try_harder for combo={combo:?}"
             );
         }
     }
@@ -495,19 +480,18 @@ fn qr_zoo_jpg_requires_try_harder_and_try_invert() {
         let result = decode_combo(&rgba, w, h, combo);
         if try_harder && try_invert {
             let bytes = result
-                .unwrap_or_else(|| panic!("qr_zoo.jpg expected to decode for combo={:?}", combo));
+                .unwrap_or_else(|| panic!("qr_zoo.jpg expected to decode for combo={combo:?}"));
             assert_eq!(
                 bytes.as_slice(),
                 expected.as_slice(),
-                "unexpected bytes for combo={:?}",
-                combo
+                "unexpected bytes for combo={combo:?}"
             );
         } else {
             assert!(
                 result.is_none(),
                 "qr_zoo.jpg expected to NOT decode for combo={:?}, got Some({} bytes)",
                 combo,
-                result.as_ref().map(|b| b.len()).unwrap_or(0)
+                result.as_ref().map_or(0, std::vec::Vec::len)
             );
         }
     }
@@ -555,22 +539,21 @@ fn qr_complex_2_png_requires_global_histogram_binarizer() {
     for combo in ALL_COMBOS {
         let (_, _, use_hybrid_binarizer) = combo;
         let result = decode_combo(&rgba, w, h, combo);
-        if !use_hybrid_binarizer {
-            let bytes = result.unwrap_or_else(|| {
-                panic!("qr-complex-2.png expected to decode for combo={:?}", combo)
-            });
-            assert_eq!(
-                bytes.as_slice(),
-                expected.as_slice(),
-                "unexpected bytes for combo={:?}",
-                combo
-            );
-        } else {
+        if use_hybrid_binarizer {
             assert!(
                 result.is_none(),
                 "qr-complex-2.png expected to NOT decode with HybridBinarizer for combo={:?}, got Some({} bytes)",
                 combo,
-                result.as_ref().map(|b| b.len()).unwrap_or(0)
+                result.as_ref().map_or(0, std::vec::Vec::len)
+            );
+        } else {
+            let bytes = result.unwrap_or_else(|| {
+                panic!("qr-complex-2.png expected to decode for combo={combo:?}")
+            });
+            assert_eq!(
+                bytes.as_slice(),
+                expected.as_slice(),
+                "unexpected bytes for combo={combo:?}"
             );
         }
     }
@@ -597,23 +580,19 @@ fn qr_sample_vignetted_png_requires_hybrid_binarizer() {
         let result = decode_combo(&rgba, w, h, combo);
         if use_hybrid_binarizer {
             let bytes = result.unwrap_or_else(|| {
-                panic!(
-                    "qr_sample_vignetted.png expected to decode for combo={:?}",
-                    combo
-                )
+                panic!("qr_sample_vignetted.png expected to decode for combo={combo:?}")
             });
             assert_eq!(
                 bytes.as_slice(),
                 QR_SAMPLE_TEXT,
-                "unexpected bytes for combo={:?}",
-                combo
+                "unexpected bytes for combo={combo:?}"
             );
         } else {
             assert!(
                 result.is_none(),
                 "qr_sample_vignetted.png expected to NOT decode with GlobalHistogramBinarizer for combo={:?}, got Some({} bytes)",
                 combo,
-                result.as_ref().map(|b| b.len()).unwrap_or(0)
+                result.as_ref().map_or(0, std::vec::Vec::len)
             );
         }
     }
@@ -684,17 +663,13 @@ fn inverted_qr_sample_in_memory_requires_try_invert() {
         let result = decode_combo(&inverted, w, h, combo);
         if try_invert {
             let bytes = result.unwrap_or_else(|| {
-                panic!(
-                    "in-memory inverted qr_sample expected to decode for combo={:?}",
-                    combo
-                )
+                panic!("in-memory inverted qr_sample expected to decode for combo={combo:?}")
             });
             assert_eq!(bytes.as_slice(), QR_SAMPLE_TEXT);
         } else {
             assert!(
                 result.is_none(),
-                "in-memory inverted qr_sample expected to NOT decode without try_invert for combo={:?}",
-                combo
+                "in-memory inverted qr_sample expected to NOT decode without try_invert for combo={combo:?}"
             );
         }
     }
@@ -755,22 +730,17 @@ fn rotated_and_inverted_qr_sample_requires_try_invert() {
         let result = decode_combo(&rotated_inverted, rw, rh, combo);
         if try_invert {
             let bytes = result.unwrap_or_else(|| {
-                panic!(
-                    "rotated-inverted qr_sample expected to decode for combo={:?}",
-                    combo
-                )
+                panic!("rotated-inverted qr_sample expected to decode for combo={combo:?}")
             });
             assert_eq!(
                 bytes.as_slice(),
                 QR_SAMPLE_TEXT,
-                "unexpected bytes for combo={:?}",
-                combo
+                "unexpected bytes for combo={combo:?}"
             );
         } else {
             assert!(
                 result.is_none(),
-                "rotated-inverted qr_sample expected to NOT decode without try_invert for combo={:?}",
-                combo
+                "rotated-inverted qr_sample expected to NOT decode without try_invert for combo={combo:?}"
             );
         }
     }
@@ -814,7 +784,7 @@ fn decodes_two_qr_codes_in_single_image() {
         "expected both QR codes to decode, got {} results",
         decoded.len()
     );
-    let payloads: HashSet<&[u8]> = decoded.iter().map(|v| v.as_slice()).collect();
+    let payloads: HashSet<&[u8]> = decoded.iter().map(std::vec::Vec::as_slice).collect();
     assert!(
         payloads.contains(QR_SAMPLE_TEXT),
         "missing qr_sample payload; got {:?}",
@@ -934,18 +904,16 @@ fn decodes_numeric_mode_qr_in_every_combination() {
     let expected = b"012345678901234567890123456789012345";
     for combo in ALL_COMBOS {
         let symbol = decode_combo_symbol(&rgba, w, h, combo)
-            .unwrap_or_else(|| panic!("qr_numeric.png failed to decode for combo={:?}", combo));
+            .unwrap_or_else(|| panic!("qr_numeric.png failed to decode for combo={combo:?}"));
         assert_eq!(
             symbol.bytes.as_slice(),
             expected.as_slice(),
-            "unexpected bytes for combo={:?}",
-            combo
+            "unexpected bytes for combo={combo:?}"
         );
         assert_eq!(
             symbol.modes,
             vec![Mode::Numeric],
-            "expected Numeric mode only for combo={:?}",
-            combo
+            "expected Numeric mode only for combo={combo:?}"
         );
     }
 }
@@ -959,7 +927,7 @@ fn base45_decode(input: &[u8]) -> Option<Vec<u8>> {
         BASE45_ALPHABET
             .iter()
             .position(|&b| b == c)
-            .map(|i| i as u16)
+            .and_then(|i| u16::try_from(i).ok())
     }
     let mut out = Vec::new();
     let mut i = 0;
@@ -968,14 +936,10 @@ fn base45_decode(input: &[u8]) -> Option<Vec<u8>> {
         // u16::MAX (0xFFFF), so a `u16` overflow on the additions would
         // already signal a malformed input. Use a `u32` for the intermediate
         // so we can detect that overflow instead of wrapping silently.
-        let n = idx(input[i])? as u32
-            + idx(input[i + 1])? as u32 * 45
-            + idx(input[i + 2])? as u32 * 45 * 45;
-        if n > 0xFFFF {
-            return None;
-        }
-        out.push((n / 256) as u8);
-        out.push((n % 256) as u8);
+        let n = u32::from(idx(input[i])?)
+            + u32::from(idx(input[i + 1])?) * 45
+            + u32::from(idx(input[i + 2])?) * 45 * 45;
+        out.extend(u16::try_from(n).ok()?.to_be_bytes());
         i += 3;
     }
     match input.len() - i {
@@ -984,11 +948,8 @@ fn base45_decode(input: &[u8]) -> Option<Vec<u8>> {
             // Same u16-overflow concern as the 3-char branch above; a single
             // byte's value is bounded by 0xFF so a 2-char group whose decoded
             // value exceeds that is malformed.
-            let n = idx(input[i])? as u32 + idx(input[i + 1])? as u32 * 45;
-            if n > 0xFF {
-                return None;
-            }
-            out.push(n as u8);
+            let n = u32::from(idx(input[i])?) + u32::from(idx(input[i + 1])?) * 45;
+            out.push(u8::try_from(n).ok()?);
             Some(out)
         }
         _ => None,
@@ -1004,10 +965,7 @@ fn decodes_base45_alphanumeric_mode_qr_and_round_trips() {
     let expected_raw: &[u8] = b"\x00\xff\x01\xfe rxing-reader base45 round-trip \xde\xad\xbe\xef";
     for combo in ALL_COMBOS {
         let symbol = decode_combo_symbol(&rgba, w, h, combo).unwrap_or_else(|| {
-            panic!(
-                "qr_base45_alphanumeric.png failed to decode for combo={:?}",
-                combo
-            )
+            panic!("qr_base45_alphanumeric.png failed to decode for combo={combo:?}")
         });
         // Every byte returned by the decoder must be in the base45 charset —
         // if any wasn't, the encoder would have spilled into Byte mode and
@@ -1015,17 +973,14 @@ fn decodes_base45_alphanumeric_mode_qr_and_round_trips() {
         for &b in &symbol.bytes {
             assert!(
                 BASE45_ALPHABET.contains(&b),
-                "decoded byte {:#x} outside base45 charset for combo={:?} \
-                 (fixture is no longer pure-alphanumeric)",
-                b,
-                combo
+                "decoded byte {b:#x} outside base45 charset for combo={combo:?} \
+                 (fixture is no longer pure-alphanumeric)"
             );
         }
         assert_eq!(
             symbol.modes,
             vec![Mode::Alphanumeric],
-            "expected Alphanumeric mode only for combo={:?}",
-            combo
+            "expected Alphanumeric mode only for combo={combo:?}"
         );
         let decoded = base45_decode(&symbol.bytes).unwrap_or_else(|| {
             panic!(
@@ -1037,8 +992,7 @@ fn decodes_base45_alphanumeric_mode_qr_and_round_trips() {
         assert_eq!(
             decoded.as_slice(),
             expected_raw,
-            "base45 round-trip mismatch for combo={:?}",
-            combo
+            "base45 round-trip mismatch for combo={combo:?}"
         );
     }
 }

@@ -117,6 +117,16 @@ fn valid_symbol() -> impl Strategy<Value = (Vec<u8>, Image)> {
         })
 }
 
+/// The given fraction, from 0 to 1, of `size`.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a fraction of a size is a size, and its whole part is what is wanted"
+)]
+fn part_of(size: usize, fraction: f64) -> usize {
+    (fraction * size as f64) as usize
+}
+
 /// A valid symbol with rectangles of it overwritten, cropped at random.
 fn damaged_symbol() -> impl Strategy<Value = (Vec<u8>, Image)> {
     (
@@ -134,10 +144,10 @@ fn damaged_symbol() -> impl Strategy<Value = (Vec<u8>, Image)> {
     )
         .prop_map(|((payload, mut image), patches)| {
             for (fx, fy, fw, fh, value) in patches {
-                let x0 = (fx * image.width as f64) as usize;
-                let y0 = (fy * image.height as f64) as usize;
-                let x1 = (x0 + (fw * image.width as f64) as usize).min(image.width);
-                let y1 = (y0 + (fh * image.height as f64) as usize).min(image.height);
+                let x0 = part_of(image.width, fx);
+                let y0 = part_of(image.height, fy);
+                let x1 = (x0 + part_of(image.width, fw)).min(image.width);
+                let y1 = (y0 + part_of(image.height, fh)).min(image.height);
                 for y in y0..y1 {
                     for x in x0..x1 {
                         image.set(x, y, value);

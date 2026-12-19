@@ -57,32 +57,32 @@ pub(super) const fn version(
 
 impl EcBlocks {
     /// The number of error correction codewords in every block.
-    pub(crate) fn ec_codewords(&self) -> usize {
+    pub(crate) fn ec_codewords(self) -> usize {
         usize::from(self.ec_codewords)
     }
 
     /// The number of blocks.
-    pub(crate) fn count(&self) -> usize {
+    pub(crate) fn count(self) -> usize {
         usize::from(self.short_blocks) + usize::from(self.long_blocks)
     }
 
     /// The number of short blocks, which come before the long ones.
-    pub(crate) fn short_count(&self) -> usize {
+    pub(crate) fn short_count(self) -> usize {
         usize::from(self.short_blocks)
     }
 
     /// The number of data codewords in a short block; a long block has one more.
-    pub(crate) fn short_data_codewords(&self) -> usize {
+    pub(crate) fn short_data_codewords(self) -> usize {
         usize::from(self.short_data)
     }
 
     /// The number of data codewords in all blocks together.
-    pub(crate) fn data_codewords(&self) -> usize {
+    pub(crate) fn data_codewords(self) -> usize {
         self.count() * self.short_data_codewords() + usize::from(self.long_blocks)
     }
 
     /// The number of codewords in all blocks together.
-    pub(crate) fn total_codewords(&self) -> usize {
+    pub(crate) fn total_codewords(self) -> usize {
         self.data_codewords() + self.count() * self.ec_codewords()
     }
 }
@@ -173,8 +173,8 @@ impl Version {
     }
 
     /// The error correction blocks of a symbol at this level.
-    pub(crate) fn blocks(&self, level: ErrorCorrectionLevel) -> &EcBlocks {
-        &self.blocks[level.index()]
+    pub(crate) fn blocks(&self, level: ErrorCorrectionLevel) -> EcBlocks {
+        self.blocks[level.index()]
     }
 
     /// The number of codewords in the symbol, data and error correction together.

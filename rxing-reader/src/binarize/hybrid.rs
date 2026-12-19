@@ -4,6 +4,9 @@ use crate::image::LumaImage;
 
 /// Side length, in pixels, of the blocks a threshold is estimated for.
 const BLOCK: usize = 8;
+/// The number of pixels in a block.
+const BLOCK_PIXELS: u32 = 64;
+const _: () = assert!(BLOCK * BLOCK == 64);
 /// Images smaller than this on either side have too few blocks for local thresholds.
 const MIN_DIMENSION: usize = BLOCK * 5;
 /// A block whose brightest and darkest pixel differ by no more than this is treated as
@@ -98,7 +101,7 @@ fn block_black_points(image: &LumaImage<'_>, grid: &BlockGrid) -> Vec<u32> {
             let index = block_y * grid.columns + block_x;
             black_points[index] = if max - min > MIN_DYNAMIC_RANGE {
                 // a block with contrast: the mean separates its dark pixels from its light ones
-                sum / (BLOCK * BLOCK) as u32
+                sum / BLOCK_PIXELS
             } else {
                 // A block without contrast is all light or all dark, and splitting it at its
                 // mean would turn noise into data. Assume background, with a black point well

@@ -43,7 +43,10 @@ impl<'a> BitSource<'a> {
         let mut position = self.position;
         let mut remaining = count;
         while remaining > 0 {
-            // `position % 8` is below 8, so the cast is lossless
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a position within a byte is below 8"
+            )]
             let consumed_in_byte = (position % 8) as u32;
             let take = remaining.min(8 - consumed_in_byte);
             let byte = u32::from(self.bytes[position / 8]);
@@ -143,19 +146,16 @@ mod tests {
             let mut single = BitSource::new(&bytes);
             for count in chunks {
                 let before = chunked.available();
-                match chunked.read(count) {
-                    Some(value) => {
-                        let mut expected = 0_u64;
-                        for _ in 0..count {
-                            expected = (expected << 1) | u64::from(single.read(1).unwrap());
-                        }
-                        prop_assert_eq!(u64::from(value), expected);
-                        prop_assert_eq!(chunked.available(), before - count as usize);
+                if let Some(value) = chunked.read(count) {
+                    let mut expected = 0_u64;
+                    for _ in 0..count {
+                        expected = (expected << 1) | u64::from(single.read(1).unwrap());
                     }
-                    None => {
-                        prop_assert!(count as usize > before);
-                        prop_assert_eq!(chunked.available(), before);
-                    }
+                    prop_assert_eq!(u64::from(value), expected);
+                    prop_assert_eq!(chunked.available(), before - count as usize);
+                } else {
+                    prop_assert!(count as usize > before);
+                    prop_assert_eq!(chunked.available(), before);
                 }
                 prop_assert_eq!(chunked.peek(0), Some(0));
             }

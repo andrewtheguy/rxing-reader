@@ -53,7 +53,7 @@ fn byte_capacity(version: i16, ec_level: EcLevel) -> usize {
 /// Deterministic, non-repeating-looking bytes covering the whole `u8` range.
 fn sample_bytes(len: usize, seed: usize) -> Vec<u8> {
     (0..len)
-        .map(|i| ((i * 31 + seed * 7 + (i >> 3)) % 256) as u8)
+        .map(|i| u8::try_from((i * 31 + seed * 7 + (i >> 3)) % 256).expect("below 256"))
         .collect()
 }
 
@@ -73,7 +73,10 @@ fn decode_single(image: &Image, options: Options, context: &str) -> QrSymbol {
 fn every_version_and_ec_level_round_trips_at_full_capacity() {
     for version in 1..=40i16 {
         for (ec_level, expected_level) in EC_LEVELS {
-            let payload = sample_bytes(byte_capacity(version, ec_level), version as usize);
+            let payload = sample_bytes(
+                byte_capacity(version, ec_level),
+                usize::from(version.unsigned_abs()),
+            );
             let code = encode(version, ec_level, |bits| {
                 bits.push_byte_data(&payload).expect("push bytes");
             });
@@ -111,7 +114,7 @@ fn every_option_combination_decodes_a_clean_symbol() {
 fn numeric_mode_round_trips_for_every_group_remainder() {
     // Digits are packed three to a group; the last group holds 1, 2 or 3.
     for len in 1..=10usize {
-        let digits: Vec<u8> = (0..len).map(|i| b'0' + ((i * 7 + 3) % 10) as u8).collect();
+        let digits: Vec<u8> = (b'0'..=b'9').cycle().skip(3).step_by(7).take(len).collect();
         let code = encode(1, EcLevel::M, |bits| {
             bits.push_numeric_data(&digits).expect("push digits");
         });

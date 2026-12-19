@@ -15,36 +15,67 @@ pub enum Eci {
     /// A character set this crate has no name for, or none at all: the bytes of a byte
     /// segment that no designator precedes.
     Unknown,
+    /// Code page 437, the character set of the IBM PC.
     Cp437,
+    /// ISO 8859-1, Latin-1: Western European.
     Iso8859_1,
+    /// ISO 8859-2, Latin-2: Central European.
     Iso8859_2,
+    /// ISO 8859-3, Latin-3: South European.
     Iso8859_3,
+    /// ISO 8859-4, Latin-4: North European.
     Iso8859_4,
+    /// ISO 8859-5: Cyrillic.
     Iso8859_5,
+    /// ISO 8859-6: Arabic.
     Iso8859_6,
+    /// ISO 8859-7: Greek.
     Iso8859_7,
+    /// ISO 8859-8: Hebrew.
     Iso8859_8,
+    /// ISO 8859-9, Latin-5: Turkish.
     Iso8859_9,
+    /// ISO 8859-10, Latin-6: Nordic.
     Iso8859_10,
+    /// ISO 8859-11: Thai.
     Iso8859_11,
+    /// ISO 8859-13, Latin-7: Baltic.
     Iso8859_13,
+    /// ISO 8859-14, Latin-8: Celtic.
     Iso8859_14,
+    /// ISO 8859-15, Latin-9: Western European with the euro sign.
     Iso8859_15,
+    /// ISO 8859-16, Latin-10: South-Eastern European.
     Iso8859_16,
+    /// Shift JIS: Japanese.
     ShiftJis,
+    /// Windows-1250: Central European.
     Cp1250,
+    /// Windows-1251: Cyrillic.
     Cp1251,
+    /// Windows-1252: Western European.
     Cp1252,
+    /// Windows-1256: Arabic.
     Cp1256,
+    /// UTF-16, big-endian.
     Utf16Be,
+    /// UTF-8.
     Utf8,
+    /// ASCII, the international reference version of ISO 646.
     Ascii,
+    /// Big5: traditional Chinese.
     Big5,
+    /// GB 2312: simplified Chinese.
     Gb2312,
+    /// EUC-KR: Korean.
     EucKr,
+    /// GB 18030: Chinese.
     Gb18030,
+    /// UTF-16, little-endian.
     Utf16Le,
+    /// UTF-32, big-endian.
     Utf32Be,
+    /// UTF-32, little-endian.
     Utf32Le,
     /// The invariant subset of ISO 646.
     Iso646Inv,

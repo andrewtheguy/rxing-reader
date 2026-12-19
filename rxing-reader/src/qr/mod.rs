@@ -52,7 +52,7 @@ pub(crate) fn decode(modules: &BitMatrix) -> Result<QrSymbol, DecodeError> {
         codewords::read_format_information(modules).ok_or(DecodeError::FormatInformation)?;
 
     let layout = version.blocks(format.error_correction_level);
-    let raw = codewords::read_codewords(modules, version, &format);
+    let raw = codewords::read_codewords(modules, version, format);
     let blocks = codewords::deinterleave(&raw, layout).ok_or(DecodeError::InvalidSize)?;
 
     let mut data = Vec::with_capacity(layout.data_codewords());

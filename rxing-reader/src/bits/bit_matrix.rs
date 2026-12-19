@@ -67,8 +67,12 @@ impl BitMatrix {
     }
 
     /// The bit of the pixel containing `point`; everything outside the matrix reads as clear.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the whole part of a coordinate inside the matrix is a pixel index"
+    )]
     pub(crate) fn at(&self, point: Point) -> bool {
-        // the casts truncate towards zero, which is the pixel index for a point inside
         self.contains(point) && self.get(point.x as usize, point.y as usize)
     }
 

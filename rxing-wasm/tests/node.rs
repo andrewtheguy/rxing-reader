@@ -77,6 +77,10 @@ impl Rgba {
 }
 
 /// An options object with the given properties.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the read functions take an optional object"
+)]
 fn options(properties: &[(&str, JsValue)]) -> Option<ReadOptions> {
     let object = Object::new();
     for (key, value) in properties {

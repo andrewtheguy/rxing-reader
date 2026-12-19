@@ -61,6 +61,10 @@ pub(crate) fn sample_symbol(image: &BitMatrix, set: &FinderPatternSet) -> Option
     if !(MIN_DIMENSION..=MAX_DIMENSION + MAX_DIMENSION_ERROR).contains(&dimension) {
         return None;
     }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a module is a few pixels wide, and the whole part is what is wanted"
+    )]
     let module_size = (estimate.module_size + 1.0) as i32;
 
     // The fourth corner of the mapping: the bottom-right alignment pattern if it can be
@@ -68,8 +72,8 @@ pub(crate) fn sample_symbol(image: &BitMatrix, set: &FinderPatternSet) -> Option
     let has_alignment_pattern = dimension > MIN_DIMENSION;
     let (corner, corner_inset) =
         match locate_fourth_corner(image, set, module_size, has_alignment_pattern)? {
-            Some(corner) => (corner, ALIGNMENT_INSET),
-            None => (
+            FourthCorner::At(corner) => (corner, ALIGNMENT_INSET),
+            FourthCorner::Unknown => (
                 top_right.center - top_left.center + bottom_left.center,
                 Point::default(),
             ),
@@ -106,6 +110,23 @@ pub(crate) fn sample_symbol(image: &BitMatrix, set: &FinderPatternSet) -> Option
         .iter()
         .map(|&center| usize::from(center))
         .collect();
+    let grid = locate_alignment_grid(image, set, &modules, module_size, dimension, to_image)?;
+    sample_grid(image, dimension, &grid_regions(&modules, &grid)?)
+}
+
+/// Finds or estimates where the centre of each alignment pattern is in the image.
+///
+/// `modules` are the rows, and columns, of the centres in the symbol; `to_image` is the
+/// mapping from the modules of the symbol to the image as the finder patterns give it.
+fn locate_alignment_grid(
+    image: &BitMatrix,
+    set: &FinderPatternSet,
+    modules: &[usize],
+    module_size: i32,
+    dimension: usize,
+    mut to_image: PerspectiveTransform,
+) -> Option<AlignmentGrid> {
+    let (top_left, top_right, bottom_left) = (set.top_left, set.top_right, set.bottom_left);
     let last = modules.len().checked_sub(1)?;
     let project = |x: usize, y: usize, to_image: &PerspectiveTransform| {
         to_image.apply(Point::pixel_center(modules[x], modules[y]))
@@ -185,8 +206,15 @@ pub(crate) fn sample_symbol(image: &BitMatrix, set: &FinderPatternSet) -> Option
         }
     }
 
-    // every cell of the grid is sampled with its own mapping; the outer cells reach to the
-    // border of the symbol
+    Some(grid)
+}
+
+/// The regions that the cells of the grid of alignment patterns divide a symbol into.
+///
+/// Every cell is sampled with its own mapping; the outer cells reach to the border of the
+/// symbol.
+fn grid_regions(modules: &[usize], grid: &AlignmentGrid) -> Option<Vec<Region>> {
+    let last = modules.len().checked_sub(1)?;
     let mut regions = Vec::with_capacity(last * last);
     for y in 0..last {
         for x in 0..last {
@@ -213,7 +241,7 @@ pub(crate) fn sample_symbol(image: &BitMatrix, set: &FinderPatternSet) -> Option
             });
         }
     }
-    sample_grid(image, dimension, &regions)
+    Some(regions)
 }
 
 /// The centres of the alignment patterns of a symbol in the image, as far as they are known.
@@ -274,9 +302,15 @@ struct SizeEstimate {
 impl SizeEstimate {
     /// Estimates the size from the finder patterns at the two ends of one side.
     fn between(image: &BitMatrix, a: FinderPattern, b: FinderPattern) -> Option<Self> {
-        let module_size =
-            (module_size_towards(image, a, b)? + module_size_towards(image, b, a)?) / 2.0;
-        // the centres are seven modules less than a side apart; the cast saturates
+        let module_size = f64::midpoint(
+            module_size_towards(image, a, b)?,
+            module_size_towards(image, b, a)?,
+        );
+        // the centres are seven modules less than a side apart
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "rounded already, and a count beyond i32 saturates and is turned down"
+        )]
         let modules = (f64::from(a.center.distance(b.center)) / module_size).round() as i32;
         let dimension = modules.saturating_add(7);
         // valid dimensions are one more than a multiple of four
@@ -348,18 +382,26 @@ fn runs_around(cursor: Cursor<'_>, range: i32) -> Option<[i32; RUNS]> {
     Some(runs)
 }
 
+/// What is known of the corner of a symbol that has no finder pattern.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum FourthCorner {
+    /// The centre of the bottom-right alignment pattern, found or estimated.
+    At(Point),
+    /// Nothing better than the parallelogram that the finder patterns span.
+    Unknown,
+}
+
 /// Looks for the centre of the bottom-right alignment pattern of a symbol, or estimates
 /// where it would be.
 ///
 /// The estimate is where the lines along the sides of the bottom-left and the top-right
-/// finder pattern cross. The outer `Option` is `None` if the symbol cannot be sampled at
-/// all, the inner one if the corner is not known.
+/// finder pattern cross. Returns `None` if the symbol cannot be sampled at all.
 fn locate_fourth_corner(
     image: &BitMatrix,
     set: &FinderPatternSet,
     module_size: i32,
     has_alignment_pattern: bool,
-) -> Option<Option<Point>> {
+) -> Option<FourthCorner> {
     let (top_left, top_right, bottom_left) = (set.top_left, set.top_right, set.bottom_left);
 
     // the dark bar of each pattern that faces the top-left one, along both of its sides
@@ -372,7 +414,7 @@ fn locate_fourth_corner(
         trace(top_right, bar[0]),
         trace(top_right, bar[1]),
     ) else {
-        return Some(None);
+        return Some(FourthCorner::Unknown);
     };
 
     // the middle lines of the two bars cross in the centre of the alignment pattern
@@ -393,7 +435,11 @@ fn locate_fourth_corner(
             let lines = [&left_near, &left_far, &right_near, &right_far];
             (tilt(set) > 1.1 || lines.iter().all(|line| line.is_high_res())).then_some(crossing)
         });
-    Some(corner.filter(|&corner| image.contains(corner)))
+    Some(
+        corner
+            .filter(|&corner| image.contains(corner))
+            .map_or(FourthCorner::Unknown, FourthCorner::At),
+    )
 }
 
 /// Fits a line to the side of the finder pattern around `from` that faces `towards`.
@@ -422,6 +468,10 @@ fn trace_edge(image: &BitMatrix, from: Point, towards: Point, side: Outline) -> 
     }
 
     // follow the edge both ways, as far as the edge is from the centre
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a distance within the image, and the whole part is what is wanted"
+    )]
     let reach = (cursor.position - from).max_abs_component() as i32;
     let mut points = Vec::new();
     for direction in [Side::Left, Side::Right] {
@@ -556,7 +606,7 @@ mod tests {
     fn corners_of(dimension: usize, scale: usize, quiet: usize) -> FinderPatternSet {
         let near = (quiet as f32 + 3.5) * scale as f32;
         let far = (quiet as f32 + dimension as f32 - 3.5) * scale as f32;
-        let size = 7 * scale as i32;
+        let size = 7 * i32::try_from(scale).unwrap();
         FinderPatternSet {
             top_left: pattern(near, near, size),
             top_right: pattern(far, near, size),
@@ -708,7 +758,7 @@ mod tests {
             for other in [set.top_right, set.bottom_left] {
                 let estimate = SizeEstimate::between(&image, set.top_left, other)
                     .unwrap_or_else(|| panic!("version {version}"));
-                assert_eq!(estimate.dimension, modules.width() as i32);
+                assert_eq!(usize::try_from(estimate.dimension), Ok(modules.width()));
                 assert_eq!(estimate.correction, 0);
                 assert!((estimate.module_size - scale as f64).abs() < 0.01);
             }
@@ -1025,7 +1075,7 @@ mod tests {
             ]);
             let to_image = module_transform(dimension, Point::default(), &pixels).expect("square");
             let read = |image: &BitMatrix, dimension| {
-                read_version(image, dimension, &to_image).map(|version| version.number())
+                read_version(image, dimension, &to_image).map(crate::qr::Version::number)
             };
             assert_eq!(read(&image, dimension), u8::try_from(version).ok());
 
@@ -1054,17 +1104,17 @@ mod tests {
         let to_image = module_transform(45, Point::default(), &pixels).expect("square");
         // read as if the symbol were larger: both blocks are off their places
         assert_eq!(
-            read_version(&image, 57, &to_image).map(|version| version.number()),
+            read_version(&image, 57, &to_image).map(crate::qr::Version::number),
             None
         );
         // both blocks beyond the image
         assert_eq!(
-            read_version(&image, 400, &to_image).map(|version| version.number()),
+            read_version(&image, 400, &to_image).map(crate::qr::Version::number),
             None
         );
         // too small a symbol to have the blocks
         assert_eq!(
-            read_version(&image, 10, &to_image).map(|version| version.number()),
+            read_version(&image, 10, &to_image).map(crate::qr::Version::number),
             None
         );
     }

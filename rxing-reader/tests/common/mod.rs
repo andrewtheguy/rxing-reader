@@ -21,7 +21,7 @@ use rxing_reader::{Binarizer, DecodeOptions, LumaImage, QrSymbol};
 
 /// Decode settings, mirroring the knobs the library exposes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Options {
+pub(crate) struct Options {
     pub try_harder: bool,
     pub try_invert: bool,
     pub hybrid: bool,
@@ -31,7 +31,7 @@ pub struct Options {
 
 impl Options {
     /// Hybrid binarizer, no retries, every symbol.
-    pub const DEFAULT: Self = Self {
+    pub(crate) const DEFAULT: Self = Self {
         try_harder: false,
         try_invert: false,
         hybrid: true,
@@ -39,7 +39,7 @@ impl Options {
     };
 
     /// Everything switched on: the most permissive single pass.
-    pub const THOROUGH: Self = Self {
+    pub(crate) const THOROUGH: Self = Self {
         try_harder: true,
         try_invert: true,
         hybrid: true,
@@ -47,7 +47,7 @@ impl Options {
     };
 
     /// All eight `(try_harder, try_invert, hybrid)` combinations.
-    pub fn all_combinations() -> impl Iterator<Item = Self> {
+    pub(crate) fn all_combinations() -> impl Iterator<Item = Self> {
         (0..8u8).map(|bits| Self {
             try_harder: bits & 0b100 != 0,
             try_invert: bits & 0b010 != 0,
@@ -57,7 +57,7 @@ impl Options {
     }
 
     /// Short label such as `hard+invert+hybrid` for assertion messages.
-    pub fn label(self) -> String {
+    pub(crate) fn label(self) -> String {
         let mut parts = Vec::new();
         if self.try_harder {
             parts.push("hard");
@@ -72,14 +72,14 @@ impl Options {
 
 /// An 8-bit greyscale image, row-major.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Image {
+pub(crate) struct Image {
     pub luma: Vec<u8>,
     pub width: usize,
     pub height: usize,
 }
 
 impl Image {
-    pub fn new(luma: Vec<u8>, width: usize, height: usize) -> Self {
+    pub(crate) fn new(luma: Vec<u8>, width: usize, height: usize) -> Self {
         assert_eq!(luma.len(), width * height, "luma length must match size");
         Self {
             luma,
@@ -89,16 +89,16 @@ impl Image {
     }
 
     /// A uniformly `value`-coloured image.
-    pub fn filled(width: usize, height: usize, value: u8) -> Self {
+    pub(crate) fn filled(width: usize, height: usize, value: u8) -> Self {
         Self::new(vec![value; width * height], width, height)
     }
 
     /// Loads an image file from `tests/fixtures/`.
-    pub fn fixture(name: &str) -> Self {
+    pub(crate) fn fixture(name: &str) -> Self {
         Self::load(&fixtures_dir().join(name))
     }
 
-    pub fn load(path: &Path) -> Self {
+    pub(crate) fn load(path: &Path) -> Self {
         let rgba = ImageReader::open(path)
             .unwrap_or_else(|e| panic!("open {}: {e}", path.display()))
             .with_guessed_format()
@@ -113,7 +113,12 @@ impl Image {
 
     /// Renders a square module grid (`true` = dark) at `scale` pixels per
     /// module with a light border of `quiet_zone` modules.
-    pub fn from_modules(modules: &[bool], side: usize, scale: usize, quiet_zone: usize) -> Self {
+    pub(crate) fn from_modules(
+        modules: &[bool],
+        side: usize,
+        scale: usize,
+        quiet_zone: usize,
+    ) -> Self {
         assert_eq!(modules.len(), side * side, "module grid must be square");
         let size = (side + 2 * quiet_zone) * scale;
         let mut image = Self::filled(size, size, 255);
@@ -129,7 +134,7 @@ impl Image {
 
     /// Renders a `cols` x `rows` grid of cells (`true` = dark), each `cell`
     /// pixels square, with no border.
-    pub fn from_modules_rect(cells: &[bool], cols: usize, rows: usize, cell: usize) -> Self {
+    pub(crate) fn from_modules_rect(cells: &[bool], cols: usize, rows: usize, cell: usize) -> Self {
         assert_eq!(cells.len(), cols * rows, "cell grid must match its size");
         let (width, height) = (cols * cell, rows * cell);
         let mut luma = Vec::with_capacity(width * height);
@@ -145,16 +150,16 @@ impl Image {
         Self::new(luma, width, height)
     }
 
-    pub fn get(&self, x: usize, y: usize) -> u8 {
+    pub(crate) fn get(&self, x: usize, y: usize) -> u8 {
         self.luma[y * self.width + x]
     }
 
-    pub fn set(&mut self, x: usize, y: usize, value: u8) {
+    pub(crate) fn set(&mut self, x: usize, y: usize, value: u8) {
         self.luma[y * self.width + x] = value;
     }
 
     /// Rotates the image 90° clockwise.
-    pub fn rotated_cw(&self) -> Self {
+    pub(crate) fn rotated_cw(&self) -> Self {
         let (width, height) = (self.height, self.width);
         let mut luma = Vec::with_capacity(self.luma.len());
         for y in 0..height {
@@ -166,7 +171,7 @@ impl Image {
     }
 
     /// Flips the image left to right.
-    pub fn mirrored(&self) -> Self {
+    pub(crate) fn mirrored(&self) -> Self {
         let luma = self
             .luma
             .chunks_exact(self.width)
@@ -176,13 +181,13 @@ impl Image {
     }
 
     /// Swaps light and dark.
-    pub fn inverted(&self) -> Self {
+    pub(crate) fn inverted(&self) -> Self {
         let luma = self.luma.iter().map(|&v| 255 - v).collect();
         Self::new(luma, self.width, self.height)
     }
 
     /// Copies `other` into this image with its top-left corner at `(x, y)`.
-    pub fn paste(&mut self, other: &Self, x: usize, y: usize) {
+    pub(crate) fn paste(&mut self, other: &Self, x: usize, y: usize) {
         for row in 0..other.height {
             let dst = (y + row) * self.width + x;
             let src = row * other.width;
@@ -191,12 +196,12 @@ impl Image {
     }
 }
 
-pub fn fixtures_dir() -> PathBuf {
+pub(crate) fn fixtures_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
 /// Decodes every QR symbol in `image`.
-pub fn decode(image: &Image, options: Options) -> Vec<QrSymbol> {
+pub(crate) fn decode(image: &Image, options: Options) -> Vec<QrSymbol> {
     let luma =
         LumaImage::new(&image.luma, image.width, image.height).expect("one byte for every pixel");
     let options = DecodeOptions::default()
@@ -213,7 +218,7 @@ pub fn decode(image: &Image, options: Options) -> Vec<QrSymbol> {
 
 /// Decodes on a worker thread and fails the test if it does not finish within
 /// `limit`, so a non-terminating decode shows up as a failure, not a hang.
-pub fn decode_within(image: &Image, options: Options, limit: Duration) -> Vec<QrSymbol> {
+pub(crate) fn decode_within(image: &Image, options: Options, limit: Duration) -> Vec<QrSymbol> {
     let (sender, receiver) = mpsc::channel();
     let worker_image = image.clone();
     let worker = thread::spawn(move || {
@@ -239,7 +244,7 @@ pub fn decode_within(image: &Image, options: Options, limit: Duration) -> Vec<Qr
 }
 
 /// One-line, stable description of a symbol: metadata then payload in hex.
-pub fn describe(symbol: &QrSymbol) -> String {
+pub(crate) fn describe(symbol: &QrSymbol) -> String {
     let mut out = format!(
         "v{} ec={} mask={} modes=",
         symbol.version, symbol.error_correction_level, symbol.mask

@@ -45,7 +45,7 @@ pub(super) fn read_format_information(modules: &BitMatrix) -> Option<FormatInfor
 pub(super) fn read_codewords(
     modules: &BitMatrix,
     version: &Version,
-    format: &FormatInformation,
+    format: FormatInformation,
 ) -> Vec<u8> {
     let dimension = version.dimension();
     let function_modules = version.function_modules();
@@ -101,7 +101,7 @@ pub(super) struct Block {
 /// the error correction codewords follow in the same manner.
 ///
 /// Returns `None` if there are not exactly as many codewords as the blocks hold.
-pub(super) fn deinterleave(codewords: &[u8], layout: &EcBlocks) -> Option<Vec<Block>> {
+pub(super) fn deinterleave(codewords: &[u8], layout: EcBlocks) -> Option<Vec<Block>> {
     if codewords.len() != layout.total_codewords() {
         return None;
     }
@@ -193,7 +193,7 @@ mod tests {
         for number in 1..=40 {
             let version = version(number);
             let blank = BitMatrix::new(version.dimension(), version.dimension());
-            let codewords = read_codewords(&blank, version, &format);
+            let codewords = read_codewords(&blank, version, format);
             assert_eq!(
                 codewords.len(),
                 version.total_codewords(),
@@ -217,14 +217,14 @@ mod tests {
         modules.set(20, 20);
         modules.set(19, 19);
         modules.set(20, 17);
-        let codewords = read_codewords(&modules, version, &unmasked(false));
+        let codewords = read_codewords(&modules, version, unmasked(false));
         // the modules of rows 20 and 18 are inverted by the mask
         assert_eq!(codewords[0], 0b0101_1110);
         // the second codeword continues upwards from row 16, which is inverted too
         assert_eq!(codewords[1], 0b1100_1100);
 
         // read as mirrored, the same symbol gives the same codewords
-        let mirrored = read_codewords(&transposed(&modules), version, &unmasked(true));
+        let mirrored = read_codewords(&transposed(&modules), version, unmasked(true));
         assert_eq!(mirrored, codewords);
     }
 
@@ -234,7 +234,7 @@ mod tests {
         let data = b"hello";
         let modules = symbol_modules(1, data);
         let format = read_format_information(&modules).expect("format information");
-        let codewords = read_codewords(&modules, version(1), &format);
+        let codewords = read_codewords(&modules, version(1), format);
         assert_eq!(codewords.len(), 26);
         assert_eq!(codewords[0], 0b0100_0000);
         assert_eq!(codewords[1] >> 4, 0b0101);
@@ -250,7 +250,7 @@ mod tests {
         let layout = blocks(2, 2, 3, 0);
         let codewords = [1, 11, 2, 12, 3, 13, 91, 81, 92, 82];
         assert_eq!(
-            deinterleave(&codewords, &layout),
+            deinterleave(&codewords, layout),
             Some(vec![
                 Block {
                     codewords: vec![1, 2, 3, 91, 92],
@@ -270,7 +270,7 @@ mod tests {
         let layout = blocks(1, 1, 2, 2);
         let codewords = [1, 11, 21, 2, 12, 22, 13, 23, 91, 81, 71];
         assert_eq!(
-            deinterleave(&codewords, &layout),
+            deinterleave(&codewords, layout),
             Some(vec![
                 Block {
                     codewords: vec![1, 2, 91],
@@ -323,9 +323,9 @@ mod tests {
     #[test]
     fn wrong_number_of_codewords_is_rejected() {
         let layout = blocks(2, 2, 3, 0);
-        assert_eq!(deinterleave(&[0; 9], &layout), None);
-        assert_eq!(deinterleave(&[0; 11], &layout), None);
-        assert_eq!(deinterleave(&[], &layout), None);
-        assert!(deinterleave(&[0; 10], &layout).is_some());
+        assert_eq!(deinterleave(&[0; 9], layout), None);
+        assert_eq!(deinterleave(&[0; 11], layout), None);
+        assert_eq!(deinterleave(&[], layout), None);
+        assert!(deinterleave(&[0; 10], layout).is_some());
     }
 }

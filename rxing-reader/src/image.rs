@@ -6,10 +6,20 @@ use std::borrow::Cow;
 pub enum ImageError {
     /// The number of bytes the dimensions call for does not fit in `usize`.
     #[error("image dimensions {width}x{height} are too large")]
-    DimensionsOverflow { width: usize, height: usize },
+    DimensionsOverflow {
+        /// The width that was given, in pixels.
+        width: usize,
+        /// The height that was given, in pixels.
+        height: usize,
+    },
     /// The buffer length does not match the dimensions.
     #[error("pixel buffer holds {actual} bytes, but the dimensions call for {expected}")]
-    LengthMismatch { expected: usize, actual: usize },
+    LengthMismatch {
+        /// The number of bytes that the dimensions call for.
+        expected: usize,
+        /// The number of bytes in the buffer.
+        actual: usize,
+    },
 }
 
 /// An 8-bit greyscale image: one byte per pixel, `0` black to `255` white, rows from top to

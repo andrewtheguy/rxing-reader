@@ -63,6 +63,10 @@ struct QrField {
 }
 
 impl QrField {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the elements of the field are below its size of 256"
+    )]
     const fn new() -> Self {
         let mut exp_table = [0; FIELD_SIZE];
         let mut log_table = [0; FIELD_SIZE];

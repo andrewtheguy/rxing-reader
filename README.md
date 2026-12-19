@@ -35,7 +35,7 @@ use rxing_reader::{DecodeOptions, LumaImage, decode};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let img = ImageReader::open("qr.png")?.decode()?.to_rgba8();
     let (width, height) = (usize::try_from(img.width())?, usize::try_from(img.height())?);
-    // One byte a pixel; `LumaImage::new` takes pixels that are grayscale already.
+    // One byte a pixel; `LumaImage::new` takes pixels that are greyscale already.
     let image = LumaImage::from_rgba(img.as_raw(), width, height)?;
 
     let options = DecodeOptions::default().try_harder(true);

@@ -260,14 +260,13 @@ fn text_and_binary_json_hold_the_same_bytes() {
                 .decode(with_bytes["bytes_b64"].as_str().expect("base64"))
                 .expect("valid base64");
             let content = with_text["text"].as_str().expect("a text");
-            match std::str::from_utf8(&bytes) {
-                Ok(utf8) => assert_eq!(content, utf8, "{name}"),
+            if let Ok(utf8) = std::str::from_utf8(&bytes) {
+                assert_eq!(content, utf8, "{name}");
+            } else {
                 // bytes that are no UTF-8 come as the characters of their numbers
-                Err(_) => {
-                    let characters: Vec<u32> = content.chars().map(u32::from).collect();
-                    let numbers: Vec<u32> = bytes.iter().copied().map(u32::from).collect();
-                    assert_eq!(characters, numbers, "{name}");
-                }
+                let characters: Vec<u32> = content.chars().map(u32::from).collect();
+                let numbers: Vec<u32> = bytes.iter().copied().map(u32::from).collect();
+                assert_eq!(characters, numbers, "{name}");
             }
 
             // apart from the content, the two are the same
