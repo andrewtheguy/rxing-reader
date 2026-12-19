@@ -21,7 +21,7 @@ pub(crate) trait BitMatrixCursorTrait {
     fn left(&self) -> Point;
     fn right(&self) -> Point;
     fn direction(&self, dir: Direction) -> Point {
-        self.right() * Into::<i32>::into(dir)
+        self.right() * dir.sign() as f32
     }
 
     fn turn_back(&mut self);

@@ -128,7 +128,7 @@ impl EciValueLength {
 
 fn read_bits_as_usize(bits: &mut BitSource, num_bits: usize, context: &str) -> Result<usize> {
     let value = bits
-        .read_bits(num_bits)
+        .read(num_bits as u32)
         .with_context(|| Error::invalid_format(format!("reading {context}")))?;
     usize::try_from(value).with_context(|| {
         Error::invalid_format(format!(
@@ -169,7 +169,7 @@ pub(crate) fn decode_hanzi_segment(
     while count > 0 {
         // Each 13 bits encodes a 2-byte character
         let two_bytes = bits
-            .read_bits(DOUBLE_BYTE_SEGMENT_BITS)
+            .read(DOUBLE_BYTE_SEGMENT_BITS as u32)
             .context("reading HANZI double-byte segment")?;
         let mut assembled_two_bytes =
             ((two_bytes / HANZI_BYTE_MULTIPLIER) << 8) | (two_bytes % HANZI_BYTE_MULTIPLIER);
@@ -200,7 +200,7 @@ pub(crate) fn decode_kanji_segment(
     while count > 0 {
         // Each 13 bits encodes a 2-byte character
         let two_bytes = bits
-            .read_bits(DOUBLE_BYTE_SEGMENT_BITS)
+            .read(DOUBLE_BYTE_SEGMENT_BITS as u32)
             .context("reading KANJI double-byte segment")?;
         let mut assembled_two_bytes =
             ((two_bytes / KANJI_BYTE_MULTIPLIER) << 8) | (two_bytes % KANJI_BYTE_MULTIPLIER);
@@ -227,7 +227,7 @@ pub(crate) fn decode_byte_segment(
 
     for _ in 0..count {
         *result += u8::try_from(
-            bits.read_bits(BYTE_BITS)
+            bits.read(BYTE_BITS as u32)
                 .context("reading QR byte segment byte")?,
         )
         .with_context(|| Error::invalid_format("byte segment produced a value outside u8"))?;
@@ -317,21 +317,21 @@ pub(crate) fn decode_numeric_segment(
 
 pub(crate) fn parse_eci_value(bits: &mut BitSource) -> Result<Eci> {
     let first_byte = bits
-        .read_bits(BYTE_BITS)
+        .read(BYTE_BITS as u32)
         .context("reading ECI first byte")?;
     match EciValueLength::from_first_byte(first_byte)? {
         EciValueLength::OneByte => Eci::try_from(first_byte & ECI_ONE_BYTE_PAYLOAD_MASK)
             .context("decoding one-byte ECI assignment value"),
         EciValueLength::TwoBytes => {
             let second_byte = bits
-                .read_bits(BYTE_BITS)
+                .read(BYTE_BITS as u32)
                 .context("reading ECI second byte")?;
             Eci::try_from(((first_byte & ECI_TWO_BYTE_PAYLOAD_MASK) << BYTE_BITS) | second_byte)
                 .context("decoding two-byte ECI assignment value")
         }
         EciValueLength::ThreeBytes => {
             let second_third_bytes = bits
-                .read_bits(2 * BYTE_BITS)
+                .read(2 * BYTE_BITS as u32)
                 .context("reading ECI second and third bytes")?;
             Eci::try_from(
                 ((first_byte & ECI_THREE_BYTE_PAYLOAD_MASK) << (2 * BYTE_BITS))
@@ -356,7 +356,7 @@ pub(crate) fn is_end_of_stream(bits: &mut BitSource, version: &Version) -> Resul
     let bits_available = std::cmp::min(bits.available(), bits_required);
     Ok(bits_available == 0
         || bits
-            .peek_bits(bits_available)
+            .peek(bits_available as u32)
             .context("peeking QR mode terminator bits")?
             == 0)
 }
@@ -383,7 +383,7 @@ pub(crate) fn decode_bit_stream(bytes: &[u8], version: &Version) -> Result<Decod
     let res: Result<()> = (|| {
         while !is_end_of_stream(&mut bits, version)? {
             let mode_bits = bits
-                .read_bits(mode_bit_length)
+                .read(mode_bit_length as u32)
                 .context("reading QR mode indicator")?;
             let mode = Mode::codec_mode_for_bits(mode_bits)?;
             if !modes_seen.contains(&mode) {
@@ -405,7 +405,7 @@ pub(crate) fn decode_bit_stream(bytes: &[u8], version: &Version) -> Result<Decod
                     result.symbology.modifier = b'5';
                     // ISO/IEC 18004:2015 7.4.8.3 AIM Application Indicator (FNC1 in second position), "00-99" or "A-Za-z"
                     let indicator = bits
-                        .read_bits(BYTE_BITS)
+                        .read(BYTE_BITS as u32)
                         .context("reading AIM application indicator")?;
                     match AimApplicationIndicator::try_from(indicator)? {
                         AimApplicationIndicator::Numeric(value) => {
@@ -419,13 +419,13 @@ pub(crate) fn decode_bit_stream(bytes: &[u8], version: &Version) -> Result<Decod
                 }
                 Mode::StructuredAppend => {
                     let index = bits
-                        .read_bits(STRUCTURED_APPEND_INDEX_BITS)
+                        .read(STRUCTURED_APPEND_INDEX_BITS as u32)
                         .context("reading structured-append index")?;
                     let count = bits
-                        .read_bits(STRUCTURED_APPEND_COUNT_BITS)
+                        .read(STRUCTURED_APPEND_COUNT_BITS as u32)
                         .context("reading structured-append count")?;
                     let parity = bits
-                        .read_bits(STRUCTURED_APPEND_PARITY_BITS)
+                        .read(STRUCTURED_APPEND_PARITY_BITS as u32)
                         .context("reading structured-append parity")?;
                     structured_append = Some(StructuredAppendInfo {
                         index: index as u8,
@@ -441,7 +441,7 @@ pub(crate) fn decode_bit_stream(bytes: &[u8], version: &Version) -> Result<Decod
                     // First handle Hanzi mode which does not start with character count
                     // chinese mode contains a sub set indicator right after mode indicator
                     let subset = bits
-                        .read_bits(HANZI_SUBSET_BITS)
+                        .read(HANZI_SUBSET_BITS as u32)
                         .context("reading HANZI subset")?;
                     let _subset = HanziSubset::try_from(subset)?;
                     let count = read_count(&mut bits, mode.character_count_bits(version))?;

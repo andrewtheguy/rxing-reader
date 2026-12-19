@@ -16,7 +16,7 @@
 
 use anyhow::{Context, Result, bail};
 
-use crate::{Error, Point, point};
+use crate::{Error, Point};
 
 use super::{BitMatrix, GridSampler, SamplerControl};
 
@@ -39,11 +39,10 @@ impl GridSampler for DefaultGridSampler {
             // Precheck the corners of every roi to bail out early if the grid is "obviously" not completely inside the image
             let is_inside = |x: f32, y: f32| {
                 transform
-                    .transform_point(Point::centered(point(x, y)))
-                    .is_some_and(|p| image.is_in(p))
+                    .apply(Point::centered(Point::new(x, y)))
+                    .is_some_and(|p| image.contains(p))
             };
-            if !transform.is_valid()
-                || !is_inside(p0.x, p0.y)
+            if !is_inside(p0.x, p0.y)
                 || !is_inside(p1.x - 1.0, p0.y)
                 || !is_inside(p1.x - 1.0, p1.y - 1.0)
                 || !is_inside(p0.x, p1.y - 1.0)
@@ -52,13 +51,12 @@ impl GridSampler for DefaultGridSampler {
             }
         }
 
-        let mut bits =
-            BitMatrix::new(dimension_x, dimension_y).context("building sampled QR grid matrix")?;
+        let mut bits = BitMatrix::new(dimension_x, dimension_y);
         for SamplerControl { p0, p1, transform } in controls {
             for y in (p0.y as usize)..(p1.y as usize) {
                 for x in (p0.x as usize)..(p1.x as usize) {
                     let p = transform
-                        .transform_point(point(x as f32, y as f32).centered())
+                        .apply(Point::new(x as f32, y as f32).centered())
                         .with_context(|| Error::not_found("QR pattern was not detected"))?;
 
                     // Due to a "numerical instability" in the PerspectiveTransform generation/application it has been observed
@@ -66,11 +64,11 @@ impl GridSampler for DefaultGridSampler {
                     // inner grid points is not. See #563. A true perspective transformation cannot have this property.
                     // The following check takes 100% care of the issue and turned out to be less of a performance impact than feared.
                     // TODO: Check some mathematical/numercial property of mod2_pix to determine if it is a perspective transforation.
-                    if !image.is_in(p) {
+                    if !image.contains(p) {
                         bail!(Error::not_found("QR pattern was not detected"));
                     }
 
-                    if image.at_point(p) {
+                    if image.at(p) {
                         bits.set(x, y);
                     }
                 }

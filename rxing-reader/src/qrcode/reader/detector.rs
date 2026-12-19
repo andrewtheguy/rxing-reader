@@ -8,7 +8,6 @@ use crate::{
             Matrix, append_bit, center_of_ring, find_concentric_pattern_corners, find_left_guard_by,
         },
     },
-    point, point_i,
     qrcode::{Version, VersionRef},
 };
 
@@ -18,10 +17,11 @@ use crate::{
         BitMatrix, PerspectiveTransform, Quadrilateral,
         detect::{
             BitMatrixCursorTrait, ConcentricPattern, Direction, EdgeTracer, FixedPattern,
-            PatternRow, PatternType, PatternView, RegressionLine, RegressionLineTrait, intersect,
-            is_pattern, locate_concentric_pattern, read_pattern_row, read_symmetric_pattern,
+            PatternRow, PatternType, PatternView, is_pattern, locate_concentric_pattern,
+            read_pattern_row, read_symmetric_pattern,
         },
     },
+    geometry::{EdgeLine, Line},
 };
 
 pub(super) struct DetectorResult {
@@ -109,7 +109,7 @@ pub(crate) fn find_finder_patterns(image: &BitMatrix, try_harder: bool) -> Finde
                 false
             }
         } {
-            let p = point(
+            let p = Point::new(
                 next.pixels_in_front() as f32
                     + next[0] as f32
                     + next[1] as f32
@@ -337,15 +337,10 @@ fn estimate_dimension(
     })
 }
 
-fn trace_line(
-    image: &BitMatrix,
-    p: Point,
-    d: Point,
-    edge: FinderPatternEdge,
-) -> Result<impl RegressionLineTrait> {
+fn trace_line(image: &BitMatrix, p: Point, d: Point, edge: FinderPatternEdge) -> Option<EdgeLine> {
     let mut cur = EdgeTracer::new(image, p, d - p);
-    let mut line = RegressionLine::default();
-    line.set_direction_inward(cur.back());
+    let inward = cur.back();
+    let mut points = Vec::new();
 
     // collect points inside the black line -> backup on 3rd edge
     cur.step_to_edge(edge.nth(), 0, edge.should_backup());
@@ -370,7 +365,7 @@ fn trace_line(
         let mut c = EdgeTracer::new(image, cur_i.p, cur_i.direction(dir));
         let mut step_count = (Point::max_abs_component(cur.p - p)) as i32;
         loop {
-            line.add(Point::centered(c.p))?;
+            points.push(Point::centered(c.p));
 
             step_count -= 1;
             if !(step_count > 0 && c.step_along_edge_with_corner_skip(dir, true)) {
@@ -379,9 +374,7 @@ fn trace_line(
         }
     }
 
-    line.evaluate_max_distance_with(1.0, true);
-
-    Ok(line)
+    EdgeLine::fit(points, inward, 1.0)
 }
 
 // estimate how tilted the symbol is (return value between 1 and 2, see also above)
@@ -401,23 +394,25 @@ fn estimate_tilt(fp: &FinderPatternSet) -> f64 {
 }
 
 fn mod2_pix(dimension: i32, br_offset: Point, pix: Quadrilateral) -> Result<PerspectiveTransform> {
-    let mut quad = Quadrilateral::rectangle(dimension, dimension, Some(3.5));
+    let far = dimension as f32 - 3.5;
+    let mut quad = Quadrilateral::rectangle(3.5, 3.5, far, far);
     quad[2] -= br_offset;
 
-    PerspectiveTransform::quadrilateral_to_quadrilateral(quad, pix)
+    PerspectiveTransform::between(&quad, &pix)
+        .with_context(|| Error::not_found("QR pattern was not detected"))
 }
 
 fn locate_alignment_pattern(image: &BitMatrix, module_size: i32, estimate: Point) -> Option<Point> {
     for d in [
-        point(0.0, 0.0),
-        point(0.0, -1.0),
-        point(0.0, 1.0),
-        point(-1.0, 0.0),
-        point(1.0, 0.0),
-        point(-1.0, -1.0),
-        point(1.0, -1.0),
-        point(1.0, 1.0),
-        point(-1.0, 1.0),
+        Point::new(0.0, 0.0),
+        Point::new(0.0, -1.0),
+        Point::new(0.0, 1.0),
+        Point::new(-1.0, 0.0),
+        Point::new(1.0, 0.0),
+        Point::new(-1.0, -1.0),
+        Point::new(1.0, -1.0),
+        Point::new(1.0, 1.0),
+        Point::new(-1.0, 1.0),
     ] {
         let Some(cor) = center_of_ring(
             image,
@@ -430,7 +425,7 @@ fn locate_alignment_pattern(image: &BitMatrix, module_size: i32, estimate: Point
         };
 
         // if we did not land on a black pixel the concentric pattern finder will fail
-        if !image.at_point(cor) {
+        if !image.at(cor) {
             continue;
         }
 
@@ -460,19 +455,19 @@ pub(crate) fn read_version(
         'read_version_bits: for y in (0..=5).rev() {
             for x in ((dimension - 11)..=(dimension - 9)).rev() {
                 let module = if mirror {
-                    point(y as f32, x as f32)
+                    Point::new(y as f32, x as f32)
                 } else {
-                    point(x as f32, y as f32)
+                    Point::new(x as f32, y as f32)
                 };
-                let Some(pixel) = mod2_pix.transform_point(module.centered()) else {
+                let Some(pixel) = mod2_pix.apply(module.centered()) else {
                     valid = false;
                     break 'read_version_bits;
                 };
-                if !image.is_in(pixel) {
+                if !image.contains(pixel) {
                     valid = false;
                     break 'read_version_bits;
                 }
-                append_bit(&mut version_bits, image.at_point(pixel));
+                append_bit(&mut version_bits, image.at(pixel));
             }
         }
         if valid {
@@ -509,10 +504,10 @@ pub(crate) fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<Dete
     let module_size = (best.ms + 1.0) as i32;
 
     let mut br = ConcentricPattern {
-        p: point(-1.0, -1.0),
+        p: Point::new(-1.0, -1.0),
         size: 0,
     };
-    let mut br_offset = point_i(3, 3);
+    let mut br_offset = Point::new(3.0, 3.0);
 
     // Everything except version 1 (21 modules) has an alignment pattern. Estimate the center of that by intersecting
     // line extensions of the 1 module wide square around the finder patterns. This could also help with detecting
@@ -520,20 +515,22 @@ pub(crate) fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<Dete
 
     // generate 4 lines: outer and inner edge of the 1 module wide black line between the two outer and the inner
     // (tl) finder pattern
-    let bl_outer = trace_line(image, fp.bl.p, fp.tl.p, FinderPatternEdge::Outer)
-        .context("tracing bottom-left finder outer edge")?;
-    let bl_inner = trace_line(image, fp.bl.p, fp.tl.p, FinderPatternEdge::Inner)
-        .context("tracing bottom-left finder inner edge")?;
-    let tr_outer = trace_line(image, fp.tr.p, fp.tl.p, FinderPatternEdge::Outer)
-        .context("tracing top-right finder outer edge")?;
-    let tr_inner = trace_line(image, fp.tr.p, fp.tl.p, FinderPatternEdge::Inner)
-        .context("tracing top-right finder inner edge")?;
+    let bl_outer = trace_line(image, fp.bl.p, fp.tl.p, FinderPatternEdge::Outer);
+    let bl_inner = trace_line(image, fp.bl.p, fp.tl.p, FinderPatternEdge::Inner);
+    let tr_outer = trace_line(image, fp.tr.p, fp.tl.p, FinderPatternEdge::Outer);
+    let tr_inner = trace_line(image, fp.tr.p, fp.tl.p, FinderPatternEdge::Inner);
 
-    if bl_outer.is_valid() && tr_outer.is_valid() && bl_inner.is_valid() && tr_inner.is_valid() {
+    if let (Some(bl_outer), Some(bl_inner), Some(tr_outer), Some(tr_inner)) =
+        (bl_outer, bl_inner, tr_outer, tr_inner)
+    {
         // intersect both outer and inner line pairs and take the center point between the two intersection points
-        let br_inter = (intersect(&bl_outer, &tr_outer)
+        let br_inter = (bl_outer
+            .line()
+            .intersection(tr_outer.line())
             .with_context(|| Error::not_found("QR pattern was not detected"))?
-            + intersect(&bl_inner, &tr_inner)
+            + bl_inner
+                .line()
+                .intersection(tr_inner.line())
                 .with_context(|| Error::not_found("QR pattern was not detected"))?)
             / 2.0;
 
@@ -545,7 +542,7 @@ pub(crate) fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<Dete
 
         // if the symbol is tilted or the resolution of the RegressionLines is sufficient, use their intersection
         // as the best estimate (see discussion in #199 and test image estimate-tilt.jpg )
-        if !image.is_in(br.p)
+        if !image.contains(br.p)
             && (estimate_tilt(fp) > 1.1
                 || (bl_outer.is_high_res()
                     && bl_inner.is_high_res()
@@ -557,15 +554,15 @@ pub(crate) fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<Dete
     }
 
     // otherwise the simple estimation used by upstream is used as a best guess fallback
-    if !image.is_in(br.p) {
+    if !image.contains(br.p) {
         br = fp.tr - fp.tl + fp.bl;
-        br_offset = point_i(0, 0);
+        br_offset = Point::default();
     }
 
     let mut mod_to_pix = mod2_pix(
         dimension,
         br_offset,
-        Quadrilateral::from([fp.tl.p, fp.tr.p, br.p, fp.bl.p]),
+        Quadrilateral([fp.tl.p, fp.tr.p, br.p, fp.bl.p]),
     )?;
 
     if dimension_usize >= Version::dimension_for_number(7) {
@@ -585,7 +582,7 @@ pub(crate) fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<Dete
             mod_to_pix = mod2_pix(
                 dimension,
                 br_offset,
-                Quadrilateral::from([fp.tl.p, fp.tr.p, br.p, fp.bl.p]),
+                Quadrilateral([fp.tl.p, fp.tr.p, br.p, fp.bl.p]),
             )?;
         }
         let ap_m = version.alignment_pattern_centers(); // alignment pattern positions in modules
@@ -596,7 +593,7 @@ pub(crate) fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<Dete
         // project the alignment pattern at module coordinates x/y to pixel coordinate based on current mod2_pix
         let project_m2_p = |x, y, mod2_pix: &PerspectiveTransform| -> Result<Point> {
             mod2_pix
-                .transform_point(point(ap_m[x] as f32, ap_m[y] as f32).centered())
+                .apply(Point::new(ap_m[x] as f32, ap_m[y] as f32).centered())
                 .with_context(|| Error::not_found("QR pattern was not detected"))
         };
 
@@ -678,11 +675,12 @@ pub(crate) fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<Dete
 
                 // if we found 2 each, intersect the two lines that are formed by connecting the point pairs
                 if (hori.len()) == 2 && (verti.len()) == 2 {
-                    let guessed = intersect(
-                        &RegressionLine::with_two_points(hori[0], hori[1]),
-                        &RegressionLine::with_two_points(verti[0], verti[1]),
-                    )
-                    .with_context(|| Error::invalid_state("required internal state is missing"))?;
+                    let guessed = Line::through(hori[0], hori[1])
+                        .zip(Line::through(verti[0], verti[1]))
+                        .and_then(|(hori, verti)| hori.intersection(&verti))
+                        .with_context(|| {
+                            Error::invalid_state("required internal state is missing")
+                        })?;
                     let found = locate_alignment_pattern(image, module_size, guessed);
                     // search again near that intersection and if the search fails, use the intersection
                     ap_p.set(x, y, if let Some(f) = found { f } else { guessed })?;
@@ -693,8 +691,8 @@ pub(crate) fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<Dete
         if let Some(c) = ap_p.get(n, n) {
             mod_to_pix = mod2_pix(
                 dimension,
-                point_i(3, 3),
-                Quadrilateral::from([fp.tl.p, fp.tr.p, c, fp.bl.p]),
+                Point::new(3.0, 3.0),
+                Quadrilateral([fp.tl.p, fp.tr.p, c, fp.bl.p]),
             )?;
         }
 
@@ -724,13 +722,16 @@ pub(crate) fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<Dete
                 let module_right = x1 + usize::from(x == n - 1) * 7;
                 let module_bottom = y1 + usize::from(y == n - 1) * 7;
                 rois.push(SamplerControl {
-                    p0: point(module_left as f32, module_top as f32),
-                    p1: point(module_right as f32, module_bottom as f32),
-                    transform: PerspectiveTransform::quadrilateral_to_quadrilateral(
-                        Quadrilateral::rectangle_from_xy(
-                            x0 as f32, x1 as f32, y0 as f32, y1 as f32, None,
+                    p0: Point::new(module_left as f32, module_top as f32),
+                    p1: Point::new(module_right as f32, module_bottom as f32),
+                    transform: PerspectiveTransform::between(
+                        &Quadrilateral::rectangle(
+                            x0 as f32 + 0.5,
+                            y0 as f32 + 0.5,
+                            x1 as f32 + 0.5,
+                            y1 as f32 + 0.5,
                         ),
-                        Quadrilateral::from([
+                        &Quadrilateral([
                             ap_p.get(x, y).with_context(|| {
                                 Error::invalid_state("required internal state is missing")
                             })?,
@@ -744,7 +745,8 @@ pub(crate) fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<Dete
                                 Error::invalid_state("required internal state is missing")
                             })?,
                         ]),
-                    )?,
+                    )
+                    .with_context(|| Error::not_found("QR pattern was not detected"))?,
                 });
             }
         }
@@ -760,8 +762,8 @@ pub(crate) fn sample_qr(image: &BitMatrix, fp: &FinderPatternSet) -> Result<Dete
         dimension_usize,
         dimension_usize,
         &[SamplerControl {
-            p1: point(dimension_usize as f32, dimension_usize as f32),
-            p0: point_i(0, 0),
+            p1: Point::new(dimension_usize as f32, dimension_usize as f32),
+            p0: Point::default(),
             transform: mod_to_pix,
         }],
     )?;
@@ -775,7 +777,7 @@ mod tests {
 
     fn pattern(x: f32, y: f32, size: i32) -> ConcentricPattern {
         ConcentricPattern {
-            p: point(x, y),
+            p: Point::new(x, y),
             size,
         }
     }

@@ -12,15 +12,15 @@ pub(crate) struct EdgeTracer<'a> {
 
 impl BitMatrixCursorTrait for EdgeTracer<'_> {
     fn test_at(&self, p: Point) -> Value {
-        if self.img.is_in_with_border(p, 0) {
-            Value::from(self.img.at_point(p))
+        if self.img.contains(p) {
+            Value::from(self.img.at(p))
         } else {
             Value::Invalid
         }
     }
 
     fn is_in(&self, p: Point) -> bool {
-        self.img.is_in_with_border(p, 0)
+        self.img.contains(p)
     }
 
     fn is_in_self(&self) -> bool {
@@ -111,7 +111,7 @@ impl BitMatrixCursorTrait for EdgeTracer<'_> {
 
         while nth > 0 && (range <= 0 || steps < range) && lv.is_valid() {
             steps += 1;
-            let v = self.test_at(self.p + steps * self.d);
+            let v = self.test_at(self.p + self.d * steps as f32);
             if lv != v {
                 lv = v;
                 nth -= 1;
@@ -120,7 +120,7 @@ impl BitMatrixCursorTrait for EdgeTracer<'_> {
         if backup {
             steps -= 1;
         }
-        self.p += self.d * steps;
+        self.p += self.d * steps as f32;
         steps * i32::from(nth == 0)
     }
 

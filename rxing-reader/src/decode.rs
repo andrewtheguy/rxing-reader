@@ -106,7 +106,7 @@ pub(crate) fn decode_with_optional_invert<B: Binarizer>(
         return results;
     }
     if try_invert && let Ok(matrix) = bitmap.black_matrix_mut() {
-        matrix.flip_self();
+        matrix.invert();
         return QrReader
             .decode_with_hints(bitmap, hints, max_number_of_symbols)
             .unwrap_or_default();

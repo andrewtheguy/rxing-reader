@@ -97,8 +97,7 @@ impl<LS: LuminanceSource> HybridBinarizer<LS> {
             let black_points =
                 Self::calculate_black_points(&luminances, sub_width, sub_height, width, height);
 
-            let mut new_matrix =
-                BitMatrix::new(width, height).context("building hybrid binarizer bit matrix")?;
+            let mut new_matrix = BitMatrix::new(width, height);
             Self::calculate_threshold_for_block(
                 &luminances,
                 sub_width,

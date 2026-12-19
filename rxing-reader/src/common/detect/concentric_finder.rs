@@ -4,12 +4,12 @@ use crate::{
         BitMatrix, Quadrilateral,
         detect::{Direction, FixedPattern, PatternRow, PatternType, PatternView, is_pattern},
     },
-    point,
+    geometry::Line,
 };
 
 use super::{
-    BitMatrixCursorTrait, EdgeTracer, FastEdgeToEdgeCounter, Pattern, RegressionLine,
-    RegressionLineTrait, intersect, update_min_max, update_min_max_float,
+    BitMatrixCursorTrait, EdgeTracer, FastEdgeToEdgeCounter, Pattern, update_min_max,
+    update_min_max_float,
 };
 
 pub(crate) fn read_symmetric_pattern<const N: usize, Cursor: BitMatrixCursorTrait>(
@@ -143,10 +143,10 @@ pub(crate) fn center_of_double_cross(
     let mut sum = Point::default();
 
     for d in [
-        point(0.0, 1.0),
-        point(1.0, 0.0),
-        point(1.0, 1.0),
-        point(1.0, -1.0),
+        Point::new(0.0, 1.0),
+        Point::new(1.0, 0.0),
+        Point::new(1.0, 1.0),
+        Point::new(1.0, -1.0),
     ] {
         let avr1 =
             average_edge_pixels(&mut EdgeTracer::new(image, center, d), range, num_of_edges)?;
@@ -170,7 +170,7 @@ pub(crate) fn center_of_ring(
     let radius = range;
     let inner = nth < 0;
     let nth = nth.abs();
-    let mut cur = EdgeTracer::new(image, center, point(0.0, 1.0));
+    let mut cur = EdgeTracer::new(image, center, Point::new(0.0, 1.0));
     if cur.step_to_edge(nth, radius, inner) == 0 {
         return None;
     }
@@ -194,7 +194,7 @@ pub(crate) fn center_of_ring(
             << (4.0
                 + Point::dot(
                     Point::floor(Point::bresenham_direction(cur.p() - center)),
-                    point(1.0, 3.0),
+                    Point::new(1.0, 3.0),
                 )) as u32;
 
         if !cur.step_along_edge(edge_dir) {
@@ -257,7 +257,7 @@ pub(crate) fn collect_ring_points(
 ) -> Vec<Point> {
     let center_i = center.floor();
     let radius = range;
-    let mut cur = EdgeTracer::new(image, center_i, point(0.0, 1.0));
+    let mut cur = EdgeTracer::new(image, center_i, Point::new(0.0, 1.0));
     if cur.step_to_edge(edge_index, radius, backup) == 0 {
         return Vec::default();
     }
@@ -280,7 +280,7 @@ pub(crate) fn collect_ring_points(
             << (4.0
                 + Point::dot(
                     Point::round(Point::bresenham_direction(cur.p - center_i)),
-                    point(1.0, 3.0),
+                    Point::new(1.0, 3.0),
                 )) as u32;
 
         if !cur.step_along_edge(edge_dir) {
@@ -331,11 +331,11 @@ pub(crate) fn fit_quadrilateral_to_points(
         .iter()
         .max_by(max_by_pred)?;
     // find the two in between corners by looking for the points farthest from the long diagonal
-    let l = RegressionLine::with_two_points(corners[0], corners[2]);
+    let l = Line::through(corners[0], corners[2])?;
 
     let diagonal_max_by_pred = |p1: &Point, p2: &Point| {
-        let d1 = l.distance_single(*p1);
-        let d2 = l.distance_single(*p2);
+        let d1 = l.distance(*p1);
+        let d2 = l.distance(*p2);
         d1.total_cmp(&d2)
     };
     corners[1] = points[(points.len() / 8)..=(points.len() * 3 / 8)]
@@ -375,15 +375,23 @@ pub(crate) fn fit_quadrilateral_to_points(
     };
 
     let lines = [
-        RegressionLine::with_point_slice(try_get_range(corner_positions[0], corner_positions[1])?),
-        RegressionLine::with_point_slice(try_get_range(corner_positions[1], corner_positions[2])?),
-        RegressionLine::with_point_slice(try_get_range(corner_positions[2], corner_positions[3])?),
-        RegressionLine::with_point_slice(try_get_range(corner_positions[3], points.len())?),
+        Line::fit(
+            try_get_range(corner_positions[0], corner_positions[1])?,
+            Point::default(),
+        )?,
+        Line::fit(
+            try_get_range(corner_positions[1], corner_positions[2])?,
+            Point::default(),
+        )?,
+        Line::fit(
+            try_get_range(corner_positions[2], corner_positions[3])?,
+            Point::default(),
+        )?,
+        Line::fit(
+            try_get_range(corner_positions[3], points.len())?,
+            Point::default(),
+        )?,
     ];
-
-    if lines.iter().any(|line| !line.is_valid()) {
-        return None;
-    }
 
     let beg: [usize; 4] = [
         corner_positions[0] + 1,
@@ -402,7 +410,7 @@ pub(crate) fn fit_quadrilateral_to_points(
     for i in 0..4 {
         for p in &points[beg[i]..end[i]] {
             let len = (end[i] - beg[i]) as f64;
-            if len > 3.0 && (lines[i].distance_single(*p) as f64) > (len / 8.0).clamp(1.0, 8.0) {
+            if len > 3.0 && (lines[i].distance(*p) as f64) > (len / 8.0).clamp(1.0, 8.0) {
                 return None;
             }
         }
@@ -410,7 +418,7 @@ pub(crate) fn fit_quadrilateral_to_points(
 
     let mut res = Quadrilateral::default();
     for i in 0..4 {
-        res[i] = intersect(&lines[i], &lines[(i + 1) % 4])?;
+        res[i] = lines[i].intersection(&lines[(i + 1) % 4])?;
     }
 
     Some(res)
@@ -531,7 +539,7 @@ pub(crate) fn locate_concentric_pattern<const E2E: bool, const LEN: usize, const
     // TODO: setting max_error to 1 can subtantially help with detecting symbols with low print quality resulting in damaged
     // finder patterns, but it sutantially increases the runtime (approx. 20% slower for the falsepositive images).
     let mut max_error = 0;
-    for d in [point(0.0, 1.0), point(1.0, 0.0)] {
+    for d in [Point::new(0.0, 1.0), Point::new(1.0, 0.0)] {
         cur.set_direction(d); // THIS COULD POSSIBLY BE WRONG, WE MIGHT MEAN TO CLONE cur EACH RUN?
 
         let spread = check_symmetric_pattern::<E2E, LEN, SUM, _>(&mut cur, pattern, range, true);
@@ -545,7 +553,7 @@ pub(crate) fn locate_concentric_pattern<const E2E: bool, const LEN: usize, const
         }
     }
 
-    for d in [point(1.0, 1.0), point(1.0, -1.0)] {
+    for d in [Point::new(1.0, 1.0), Point::new(1.0, -1.0)] {
         cur.set_direction(d); // THIS COULD POSSIBLY BE WRONG, WE MIGHT MEAN TO CLONE cur EACH RUN?
         let spread =
             check_symmetric_pattern::<E2E, LEN, SUM, _>(&mut cur, pattern, range * 2, false);
@@ -580,16 +588,12 @@ pub(crate) fn finetune_concentric_pattern_center(
 ) -> Option<Point> {
     // make sure we have at least one path of white around the center
     if let Some(res1) = center_of_ring(image, center.floor(), range, 1, true) {
-        if !image.at_point(res1) {
+        if !image.at(res1) {
             return None;
         }
         // and then either at least one more ring around that
         if let Some(res2) = center_of_rings(image, res1, range, finder_pattern_size / 2) {
-            return if image.at_point(res2) {
-                Some(res2)
-            } else {
-                None
-            };
+            return if image.at(res2) { Some(res2) } else { None };
         }
         // or the center can be approximated by a square
         if fit_square_to_points(image, res1, range, 1, false).is_some() {
@@ -599,11 +603,7 @@ pub(crate) fn finetune_concentric_pattern_center(
         if let Some(res2) =
             center_of_double_cross(image, res1.floor(), range, finder_pattern_size / 2 + 1)
         {
-            return if image.at_point(res2) {
-                Some(res2)
-            } else {
-                None
-            };
+            return if image.at(res2) { Some(res2) } else { None };
         }
     }
     None

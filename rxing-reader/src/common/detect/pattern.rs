@@ -503,13 +503,11 @@ impl<T: Into<PatternType>> From<T> for Color {
 }
 
 pub(crate) fn read_pattern_row(matrix: &BitMatrix, r: usize, pr: &mut PatternRow, transpose: bool) {
-    let row = if transpose {
-        matrix.column(r)
+    let pixel_states: Vec<bool> = if transpose {
+        matrix.column(r).collect()
     } else {
-        matrix.row(r)
+        matrix.row(r).collect()
     };
-
-    let pixel_states: Vec<bool> = row.into();
 
     fill_pattern_row(&pixel_states, pr)
 }

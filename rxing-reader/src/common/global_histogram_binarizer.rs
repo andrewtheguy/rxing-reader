@@ -78,8 +78,7 @@ impl<LS: LuminanceSource> GlobalHistogramBinarizer<LS> {
     pub(super) fn build_black_matrix(source: &LS) -> Result<BitMatrix> {
         let width = source.width();
         let height = source.height();
-        let mut matrix =
-            BitMatrix::new(width, height).context("building global histogram bit matrix")?;
+        let mut matrix = BitMatrix::new(width, height);
 
         // Quickly calculates the histogram by sampling four rows from the image. This proved to be
         // more robust on the blackbox tests than sampling a diagonal as we used to do.

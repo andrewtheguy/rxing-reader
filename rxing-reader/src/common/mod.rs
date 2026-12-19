@@ -1,14 +1,5 @@
-mod bit_array;
-pub(crate) use bit_array::*;
-
-mod bit_matrix;
-pub(crate) use bit_matrix::*;
-
-mod bit_source;
-pub(crate) use bit_source::*;
-
-mod perspective_transform;
-pub(crate) use perspective_transform::*;
+pub(crate) use crate::bits::{BitMatrix, BitSource};
+pub(crate) use crate::geometry::{PerspectiveTransform, Quadrilateral};
 
 mod grid_sampler;
 pub(crate) use grid_sampler::*;
@@ -30,14 +21,7 @@ pub(crate) use hybrid_binarizer::*;
 
 mod eci;
 
-mod quad;
-pub(crate) use quad::*;
-
 pub(crate) mod detect;
-
-pub(crate) type BitFieldBaseType = usize;
-pub(crate) const BIT_FIELD_BASE_BITS: usize = BitFieldBaseType::BITS as usize;
-pub(crate) const BIT_FIELD_SHIFT_BITS: usize = BIT_FIELD_BASE_BITS - 1;
 
 pub use eci::Eci;
 pub use eci_string_builder::{AIFlag, SymbologyIdentifier};

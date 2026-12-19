@@ -57,7 +57,7 @@ impl<B: Binarizer> BinaryBitmap<B> {
         if w < 3 || h < 3 {
             return Ok(());
         }
-        let mut tmp = BitMatrix::new(w, h)?;
+        let mut tmp = BitMatrix::new(w, h);
         sum_filter_3x3(matrix, &mut tmp, |sum| sum > 0); // dilate
         sum_filter_3x3(&tmp, matrix, |sum| sum == 9); // erode
         Ok(())
@@ -77,7 +77,7 @@ fn sum_filter_3x3<F: Fn(u8) -> bool>(input: &BitMatrix, output: &mut BitMatrix, 
                     + input.try_get(col + dx - 1, row).unwrap_or(false) as u8
                     + input.try_get(col + dx - 1, row + 1).unwrap_or(false) as u8;
             }
-            output.set_bool(col, row, predicate(sum));
+            output.assign(col, row, predicate(sum));
         }
     }
 }

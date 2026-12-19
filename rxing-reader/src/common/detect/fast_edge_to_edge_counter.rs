@@ -80,7 +80,9 @@ impl FastEdgeToEdgeCounter<'_> {
                 return 0;
             };
 
-            if self.under_array.at_index(idx_pt) != self.under_array.at_index(self.p) {
+            let width = self.under_array.width();
+            let at = |index: usize| self.under_array.get(index % width, index / width);
+            if at(idx_pt) != at(self.p) {
                 break;
             }
         }

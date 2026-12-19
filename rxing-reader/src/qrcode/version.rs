@@ -164,22 +164,15 @@ impl Version {
     /// See ISO 18004:2006 Annex E
     pub(crate) fn build_function_pattern(&self) -> Result<BitMatrix> {
         let dimension = self.dimension();
-        let mut bit_matrix = BitMatrix::with_single_dimension(dimension)
-            .context("building QR function-pattern matrix")?;
+        let mut bit_matrix = BitMatrix::new(dimension, dimension);
 
         // Top left finder pattern + separator + format
-        bit_matrix
-            .set_region(0, 0, 9, 9)
-            .context("setting top-left finder pattern")?;
+        bit_matrix.set_region(0, 0, 9, 9);
 
         // Top right finder pattern + separator + format
-        bit_matrix
-            .set_region(dimension - 8, 0, 8, 9)
-            .context("setting top-right finder pattern")?;
+        bit_matrix.set_region(dimension - 8, 0, 8, 9);
         // Bottom left finder pattern + separator + format
-        bit_matrix
-            .set_region(0, dimension - 8, 9, 8)
-            .context("setting bottom-left finder pattern")?;
+        bit_matrix.set_region(0, dimension - 8, 9, 8);
 
         // Alignment patterns
         let max = self.alignment_pattern_centers.len();
@@ -187,32 +180,22 @@ impl Version {
             let i = self.alignment_pattern_centers[x] - 2;
             for y in 0..max {
                 if (x != 0 || (y != 0 && y != max - 1)) && (x != max - 1 || y != 0) {
-                    bit_matrix
-                        .set_region(self.alignment_pattern_centers[y] - 2, i, 5, 5)
-                        .context("setting QR alignment pattern")?;
+                    bit_matrix.set_region(self.alignment_pattern_centers[y] - 2, i, 5, 5);
                 }
                 // else no alignment patterns near the three finder patterns
             }
         }
 
         // Vertical timing pattern
-        bit_matrix
-            .set_region(6, 9, 1, dimension - 17)
-            .context("setting vertical timing pattern")?;
+        bit_matrix.set_region(6, 9, 1, dimension - 17);
         // Horizontal timing pattern
-        bit_matrix
-            .set_region(9, 6, dimension - 17, 1)
-            .context("setting horizontal timing pattern")?;
+        bit_matrix.set_region(9, 6, dimension - 17, 1);
 
         if self.version_number > 6 {
             // Version info, top right
-            bit_matrix
-                .set_region(dimension - 11, 0, 3, 6)
-                .context("setting top-right version information")?;
+            bit_matrix.set_region(dimension - 11, 0, 3, 6);
             // Version info, bottom left
-            bit_matrix
-                .set_region(0, dimension - 11, 6, 3)
-                .context("setting bottom-left version information")?;
+            bit_matrix.set_region(0, dimension - 11, 6, 3);
         }
 
         Ok(bit_matrix)
