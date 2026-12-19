@@ -7,7 +7,7 @@ mod version;
 mod version_build_versions_arrays;
 
 pub use error_correction_level::ErrorCorrectionLevel;
-pub use mode::Mode;
 pub(crate) use format_information::*;
+pub use mode::Mode;
 pub(crate) use reader::QrReader;
 pub(crate) use version::*;

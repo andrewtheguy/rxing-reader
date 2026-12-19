@@ -20,21 +20,18 @@ impl FastEdgeToEdgeCounter<'_> {
         let width = cur.img().width() as isize;
         let height = cur.img().height() as isize;
         let p = cur.p().y as isize * width + cur.p().x as isize;
-        let image_len = width
-            .checked_mul(height)
-            .with_context(|| {
-                Error::invalid_argument(format!(
-                    "FastEdgeToEdgeCounter: image size overflow ({width} x {height})"
-                ))
-            })?;
+        let image_len = width.checked_mul(height).with_context(|| {
+            Error::invalid_argument(format!(
+                "FastEdgeToEdgeCounter: image size overflow ({width} x {height})"
+            ))
+        })?;
         ensure!(
             (0..image_len).contains(&p),
             Error::invalid_argument(format!(
-                    "FastEdgeToEdgeCounter: cursor index {p} is outside image of size {width}x{height} (cursor=({}, {}))",
-                    cur.p().x,
-                    cur.p().y,
-                )
-            )
+                "FastEdgeToEdgeCounter: cursor index {p} is outside image of size {width}x{height} (cursor=({}, {}))",
+                cur.p().x,
+                cur.p().y,
+            ))
         );
         let p = p as usize;
 

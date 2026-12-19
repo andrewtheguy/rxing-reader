@@ -149,7 +149,10 @@ pub fn read_qr_codes_rgba(
 
     let out = js_sys::Array::new_with_length(symbols.len() as u32);
     for (i, symbol) in symbols.into_iter().enumerate() {
-        out.set(i as u32, js_sys::Uint8Array::from(symbol.bytes.as_slice()).into());
+        out.set(
+            i as u32,
+            js_sys::Uint8Array::from(symbol.bytes.as_slice()).into(),
+        );
     }
     Ok(out)
 }

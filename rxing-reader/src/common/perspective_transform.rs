@@ -98,9 +98,9 @@ impl PerspectiveTransform {
 
     pub fn transform_points_single(&self, points: &mut [Point]) -> Result<()> {
         for point in points.iter_mut() {
-            *point = self
-                .transform_point(*point)
-                .with_context(|| Error::not_found("perspective transform degenerate: denominator below epsilon"))?;
+            *point = self.transform_point(*point).with_context(|| {
+                Error::not_found("perspective transform degenerate: denominator below epsilon")
+            })?;
         }
         Ok(())
     }

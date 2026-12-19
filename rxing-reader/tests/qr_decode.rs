@@ -168,8 +168,7 @@ fn decode_combo(
     h: usize,
     (try_harder, try_invert, use_hybrid_binarizer): (bool, bool, bool),
 ) -> Option<Vec<u8>> {
-    decode_combo_symbol(rgba, w, h, (try_harder, try_invert, use_hybrid_binarizer))
-        .map(|s| s.bytes)
+    decode_combo_symbol(rgba, w, h, (try_harder, try_invert, use_hybrid_binarizer)).map(|s| s.bytes)
 }
 
 fn decode_combo_symbol(
@@ -986,7 +985,10 @@ const BASE45_ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 /// character, malformed trailing group, or 16-bit overflow.
 fn base45_decode(input: &[u8]) -> Option<Vec<u8>> {
     fn idx(c: u8) -> Option<u16> {
-        BASE45_ALPHABET.iter().position(|&b| b == c).map(|i| i as u16)
+        BASE45_ALPHABET
+            .iter()
+            .position(|&b| b == c)
+            .map(|i| i as u16)
     }
     let mut out = Vec::new();
     let mut i = 0;
@@ -1028,8 +1030,7 @@ fn decodes_base45_alphanumeric_mode_qr_and_round_trips() {
     // Raw bytes the generator base45-encoded into the QR alphanumeric payload.
     // The 0x00 / 0xff / 0xde 0xad 0xbe 0xef bytes guarantee the payload cannot
     // round-trip as plain ASCII — the base45 layer is load-bearing.
-    let expected_raw: &[u8] =
-        b"\x00\xff\x01\xfe rxing-reader base45 round-trip \xde\xad\xbe\xef";
+    let expected_raw: &[u8] = b"\x00\xff\x01\xfe rxing-reader base45 round-trip \xde\xad\xbe\xef";
     for combo in ALL_COMBOS {
         let symbol = decode_combo_symbol(&rgba, w, h, combo).unwrap_or_else(|| {
             panic!(
@@ -1091,5 +1092,8 @@ fn base45_decode_round_trips_known_vectors() {
     assert_eq!(base45_decode(b"%69 VD92EX0").unwrap(), b"Hello!!");
     // Out-of-charset and malformed inputs are rejected.
     assert!(base45_decode(b"!!!").is_none(), "rejects non-charset");
-    assert!(base45_decode(b"B").is_none(), "rejects 1-char trailing group");
+    assert!(
+        base45_decode(b"B").is_none(),
+        "rejects 1-char trailing group"
+    );
 }

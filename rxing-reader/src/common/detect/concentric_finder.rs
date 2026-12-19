@@ -2,9 +2,7 @@ use crate::{
     Point,
     common::{
         BitMatrix, Quadrilateral,
-        detect::{
-            Direction, FixedPattern, PatternRow, PatternType, PatternView, is_pattern,
-        },
+        detect::{Direction, FixedPattern, PatternRow, PatternType, PatternView, is_pattern},
     },
     point,
 };

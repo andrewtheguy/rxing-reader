@@ -171,8 +171,8 @@ pub fn decode_qr_codes_luma(
     let mut cur_h = height;
     loop {
         for &close in &[false, true] {
-            let source = Luma8LuminanceSource::new(cur_luma.as_ref(), cur_w, cur_h)
-                .with_context(|| {
+            let source =
+                Luma8LuminanceSource::new(cur_luma.as_ref(), cur_w, cur_h).with_context(|| {
                     format!("building luminance source for QR layer {cur_w}x{cur_h}")
                 })?;
             let results = decode_one_layer(
@@ -205,11 +205,7 @@ pub fn decode_qr_codes_luma(
 
 #[cfg(test)]
 mod tests {
-    use crate::{
-        QrSymbol,
-        common::detect::DecoderResult,
-        qrcode::ErrorCorrectionLevel,
-    };
+    use crate::{QrSymbol, common::detect::DecoderResult, qrcode::ErrorCorrectionLevel};
 
     #[test]
     fn rejects_invalid_decoder_result_even_when_format_metadata_exists() {
