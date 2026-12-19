@@ -32,5 +32,10 @@ jobs:
         working-directory: rxing-wasm
       - run: npm test
         working-directory: rxing-wasm
+      - run: npm run typecheck
+        working-directory: rxing-wasm
+      # the built package in the Chrome that the runner has installed, and under Node
+      - run: npm run test:e2e
+        working-directory: rxing-wasm
       # the tests of the bindings are only compiled for wasm32
       - run: cargo clippy -p rxing-wasm --all-targets --target wasm32-unknown-unknown -- -D warnings

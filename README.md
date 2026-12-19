@@ -189,6 +189,8 @@ cd rxing-wasm
 npm install
 npm run build
 npm test
+npm run typecheck
+npm run test:e2e
 ```
 
 `npm run build` invokes the `wasm-pack` version pinned in
@@ -196,6 +198,12 @@ npm test
 `rxing-wasm/pkg/`; `npm test` runs the tests of the JavaScript bindings
 in Node. Always invoke `wasm-pack` through `npm`/`npx` so the pinned
 version is used; do not call a system-wide cargo-installed binary.
+
+`npm run test:e2e` drives the built package in headless Chrome, reading
+fixture images from a canvas in a page and in a worker, and under Node
+with no browser; `npm run typecheck` checks those tests against the
+package's `.d.ts`. Both need the build, and the first needs Google Chrome
+installed or `CHROME_PATH` set: see `rxing-wasm/e2e/README.md`.
 
 The library's tests are of four kinds: unit tests beside the code,
 property tests (`proptest`), round trips through an independent encoder

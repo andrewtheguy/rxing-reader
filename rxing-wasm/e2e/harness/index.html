@@ -1,0 +1,151 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>rxing-wasm harness</title>
+<pre id="log"></pre>
+<script type="module">
+  // The page half of the end-to-end tests. Typed arrays and the wasm instance
+  // cannot cross the CDP boundary, so the reading is done here and the Node
+  // side gets plain JSON, with the content of a symbol in hexadecimal.
+  import init, {
+    read_qr_codes_rgba,
+    read_qr_codes_rgba_detailed,
+  } from '/rxing-wasm/pkg/rxing_wasm.js';
+
+  const FIXTURES = '/rxing-reader/tests/fixtures';
+
+  const logElement = document.getElementById('log');
+  const state = {
+    worker: null,
+    workerCalls: new Map(),
+    nextWorkerCall: 0,
+  };
+
+  function show(line) {
+    logElement.textContent += `${line}\n`;
+  }
+
+  function hex(bytes) {
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  /**
+   * Say what went wrong before it leaves the page, and turn down anything
+   * thrown that is no `Error`: a test that asserts on a message thereby
+   * asserts that the bindings threw one. What replaces it names its type and
+   * leaves out its text, which may be the very message the test looks for.
+   */
+  async function rethrowing(work) {
+    try {
+      return await work();
+    } catch (error) {
+      show(`error: ${error}`);
+      if (error instanceof Error) throw error;
+      throw new Error(`thrown, and not an Error: a ${typeof error}`);
+    }
+  }
+
+  /**
+   * The pixels of a fixture, the way a page gets them: the image drawn to a
+   * canvas and read back as `ImageData`.
+   */
+  async function pixels(fixture) {
+    const image = new Image();
+    image.src = `${FIXTURES}/${fixture}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0);
+    return context.getImageData(0, 0, canvas.width, canvas.height);
+  }
+
+  /** Start `worker.js` and resolve once its module has instantiated the wasm. */
+  function startWorker() {
+    return new Promise((resolve, reject) => {
+      const worker = new Worker('/rxing-wasm/e2e/harness/worker.js', { type: 'module' });
+      worker.onerror = (event) => reject(new Error(`worker: ${event.message}`));
+      worker.onmessage = ({ data }) => {
+        if (data.type === 'ready') {
+          resolve(worker);
+          return;
+        }
+        const pending = state.workerCalls.get(data.id);
+        state.workerCalls.delete(data.id);
+        if (!pending) return;
+        if (data.error != null) pending.reject(new Error(data.error));
+        else pending.resolve(data.result);
+      };
+    });
+  }
+
+  /** Run one method in the worker and return what it answers. */
+  async function inWorker(method, args) {
+    state.worker ??= await startWorker();
+    const id = state.nextWorkerCall++;
+    return new Promise((resolve, reject) => {
+      state.workerCalls.set(id, { resolve, reject });
+      state.worker.postMessage({ id, method, args });
+    });
+  }
+
+  // Top-level await: the harness only appears once the module is usable, and
+  // the Node side waits for it, so no test can race the instantiation. Without
+  // an argument `init` fetches the `.wasm` from beside the script, which is
+  // what a page that imports the package does.
+  const wasm = await init();
+
+  globalThis.harness = {
+    /** Read a fixture from the `ImageData` of a canvas, passed as it is. */
+    read: (fixture, options) =>
+      rethrowing(async () => {
+        const { data, width, height } = await pixels(fixture);
+        const symbols = read_qr_codes_rgba(data, width, height, options);
+        return { width, height, symbols: symbols.map(hex) };
+      }),
+
+    readDetailed: (fixture, options) =>
+      rethrowing(async () => {
+        const { data, width, height } = await pixels(fixture);
+        return read_qr_codes_rgba_detailed(data, width, height, options).map((symbol) => ({
+          ...symbol,
+          bytes: hex(symbol.bytes),
+          bytesType: symbol.bytes.constructor.name,
+        }));
+      }),
+
+    /** Read a buffer of zeros, which need not match the dimensions. */
+    readZeros: (byteLength, width, height, options) =>
+      rethrowing(async () =>
+        read_qr_codes_rgba(new Uint8Array(byteLength), width, height, options).map(hex),
+      ),
+
+    /** `read`, in a dedicated worker: its results come back as they are. */
+    workerRead: (fixture, options) =>
+      rethrowing(async () => {
+        const { width, height, symbols } = await inWorker('read', { fixture, options });
+        return { width, height, symbols: symbols.map(hex) };
+      }),
+
+    /**
+     * The size of the wasm memory, in bytes, before and after reading a
+     * fixture `rounds` times with each function. The first reads are left
+     * out: they grow the memory to what one read needs.
+     */
+    memoryAcrossReads: (fixture, rounds) =>
+      rethrowing(async () => {
+        const { data, width, height } = await pixels(fixture);
+        const read = () => {
+          read_qr_codes_rgba(data, width, height);
+          read_qr_codes_rgba_detailed(data, width, height, { try_harder: true });
+        };
+        read();
+        read();
+        const before = wasm.memory.buffer.byteLength;
+        for (let round = 0; round < rounds; round++) read();
+        return { before, after: wasm.memory.buffer.byteLength };
+      }),
+  };
+
+  show('harness ready');
+</script>
