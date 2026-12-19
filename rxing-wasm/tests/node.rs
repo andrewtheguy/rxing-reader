@@ -132,10 +132,11 @@ fn an_image_without_a_symbol_gives_an_empty_array() {
 
 #[wasm_bindgen_test]
 fn try_invert_reads_light_symbols_on_dark() {
+    const NONE: [&[u8]; 0] = [];
     let inverted = Rgba::symbol_in(TEXT, [255, 255, 255], [0, 0, 0]);
-    assert!(inverted.read(None).expect("no error").is_empty());
+    assert_eq!(inverted.read(None).expect("no error"), NONE);
     let off = options(&[("try_invert", JsValue::FALSE)]);
-    assert!(inverted.read(off).expect("no error").is_empty());
+    assert_eq!(inverted.read(off).expect("no error"), NONE);
     let on = options(&[("try_invert", JsValue::TRUE)]);
     assert_eq!(inverted.read(on).expect("no error"), [TEXT]);
 }

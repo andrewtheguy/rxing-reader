@@ -41,7 +41,7 @@ fn every_symbol_is_reported_unless_limited() {
 #[test]
 fn inverted_symbols_need_try_invert() {
     let plain = DecodeOptions::default();
-    assert!(decode_fixture("qr_sample_inverted.png", plain).is_empty());
+    assert_eq!(decode_fixture("qr_sample_inverted.png", plain), []);
     let symbols = decode_fixture("qr_sample_inverted.png", plain.try_invert(true));
     assert_eq!(contents(&symbols), [SAMPLE_TEXT]);
     // an upright symbol is not affected
@@ -52,7 +52,7 @@ fn inverted_symbols_need_try_invert() {
 #[test]
 fn small_symbols_in_large_images_need_try_harder() {
     let plain = DecodeOptions::default();
-    assert!(decode_fixture("qr_sample_small_in_canvas.png", plain).is_empty());
+    assert_eq!(decode_fixture("qr_sample_small_in_canvas.png", plain), []);
     let symbols = decode_fixture("qr_sample_small_in_canvas.png", plain.try_harder(true));
     assert_eq!(contents(&symbols), [SAMPLE_TEXT]);
 }
@@ -63,12 +63,12 @@ fn each_binarizer_reads_what_the_other_cannot() {
     let global = DecodeOptions::default().binarizer(Binarizer::GlobalHistogram);
 
     // uneven lighting defeats a single threshold
-    assert!(decode_fixture("qr_sample_vignetted.png", global).is_empty());
+    assert_eq!(decode_fixture("qr_sample_vignetted.png", global), []);
     let symbols = decode_fixture("qr_sample_vignetted.png", hybrid);
     assert_eq!(contents(&symbols), [SAMPLE_TEXT]);
 
     // a stylized symbol defeats local thresholds
-    assert!(decode_fixture("qr-complex-2.png", hybrid).is_empty());
+    assert_eq!(decode_fixture("qr-complex-2.png", hybrid), []);
     let symbols = decode_fixture("qr-complex-2.png", global);
     assert_eq!(contents(&symbols), [&b"http://scnv.io/MsSv?qr=1"[..]]);
 }
@@ -113,8 +113,8 @@ fn images_without_a_symbol_give_nothing_whatever_the_options() {
         for value in [0, 128, 255] {
             let pixels = vec![value; width * height];
             let image = LumaImage::new(pixels, width, height).expect("a whole image");
-            assert!(decode(&image, &DecodeOptions::default()).is_empty());
-            assert!(decode(&image, &thorough).is_empty());
+            assert_eq!(decode(&image, &DecodeOptions::default()), []);
+            assert_eq!(decode(&image, &thorough), []);
         }
     }
 }

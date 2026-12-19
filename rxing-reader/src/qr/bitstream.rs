@@ -400,9 +400,9 @@ mod tests {
     fn empty_stream_is_an_empty_symbol() {
         for codewords in [&[][..], &[0], &[0, 0, 0], &[0x0F, 0xFF]] {
             let content = decode(codewords, 1).expect("an empty symbol");
-            assert!(content.bytes.is_empty());
-            assert!(content.modes.is_empty());
-            assert!(content.ecis.is_empty());
+            assert_eq!(content.bytes, []);
+            assert_eq!(content.modes, []);
+            assert_eq!(content.ecis, []);
             assert_eq!(content.structured_append, None);
             assert_eq!(content.symbology.to_string(), "]Q1");
             assert_eq!(content.symbology.ai_flag, AiFlag::None);

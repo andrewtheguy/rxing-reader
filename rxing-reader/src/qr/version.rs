@@ -331,7 +331,7 @@ mod tests {
             let centers = version.alignment_centers();
             let number = usize::from(version.number());
             if number == 1 {
-                assert!(centers.is_empty());
+                assert_eq!(centers, []);
                 continue;
             }
             assert_eq!(centers.len(), number / 7 + 2, "version {number}");
