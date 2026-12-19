@@ -51,13 +51,14 @@ pub struct SymbologyIdentifier {
     /// The code character of the symbology: always `Q`.
     pub code: char,
     /// The modifier: `1` for plain data, `3` for data in GS1 format, and `5` for data in the
-    /// format of an AIM application indicator.
+    /// format of an AIM application indicator. A symbol that designates character sets, one
+    /// whose [`QrSymbol::modes`] hold [`Mode::Eci`], has the next even modifier instead: `2`,
+    /// `4` or `6`.
     ///
-    /// The even modifiers `2`, `4` and `6` announce content transmitted by the ECI protocol,
-    /// with character sets as escape sequences and backslashes doubled. The content here is
-    /// the bytes as encoded, with the character sets apart in [`QrSymbol::ecis`], so they
-    /// are never reported, also for a symbol that designates character sets: one whose
-    /// [`QrSymbol::modes`] hold [`Mode::Eci`].
+    /// In transmitted data the even modifiers announce the ECI protocol, with the character
+    /// sets as escape sequences among the data and backslashes doubled. Here they only say
+    /// that character sets are designated, as in ZXing: the content is the bytes as encoded
+    /// whatever the modifier, and the character sets are apart in [`QrSymbol::ecis`].
     pub modifier: char,
     /// Which application identifier scheme the content follows.
     pub ai_flag: AiFlag,

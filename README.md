@@ -67,7 +67,9 @@ Symbols are found at any rotation and when mirrored. Each `QrSymbol`
 carries the content as bytes together with the version, error correction
 level, mask, modes, ECI designations, symbology identifier and, for a
 symbol of a set, its structured-append position. The crate does not
-convert text between character sets.
+convert text between character sets: the bytes are as encoded, also
+where the symbology modifier is `2`, `4` or `6`, which here only says
+that the symbol designates character sets.
 
 ## Using `@andrewtheguy/rxing-wasm` from JavaScript
 

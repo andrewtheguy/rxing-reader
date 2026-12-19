@@ -32,14 +32,17 @@ struct Output {
     ecis: Vec<Eci>,
     /// An ECI segment has designated a character set.
     designated: bool,
+    /// A segment of data has begun, be it one of no characters.
+    has_data: bool,
 }
 
 impl Output {
-    /// Records the character set implied by the mode of a segment. Once the symbol has
-    /// designated a character set, modes imply nothing.
-    fn imply(&mut self, eci: Eci) {
+    /// Notes a segment of data in a mode that implies this character set. Once the symbol
+    /// has designated a character set, modes imply nothing.
+    fn begin_segment(&mut self, implied: Eci) {
+        self.has_data = true;
         if !self.designated {
-            self.ecis.push(eci);
+            self.ecis.push(implied);
         }
     }
 
@@ -63,7 +66,6 @@ pub(super) fn decode(codewords: &[u8], version_number: u8) -> Result<Content, De
     };
     let mut modes = Vec::new();
     let mut structured_append = None;
-    let mut modifier = '1';
     let mut ai_flag = AiFlag::None;
 
     while !at_end(&bits) {
@@ -84,7 +86,7 @@ pub(super) fn decode(codewords: &[u8], version_number: u8) -> Result<Content, De
             }
             Mode::Byte => {
                 let count = character_count(&mut bits, mode, version_number)?;
-                output.imply(Eci::Unknown);
+                output.begin_segment(Eci::Unknown);
                 for _ in 0..count {
                     let [.., byte] = read(&mut bits, 8)?.to_be_bytes();
                     output.bytes.push(byte);
@@ -92,7 +94,7 @@ pub(super) fn decode(codewords: &[u8], version_number: u8) -> Result<Content, De
             }
             Mode::Kanji => {
                 let count = character_count(&mut bits, mode, version_number)?;
-                output.imply(Eci::ShiftJis);
+                output.begin_segment(Eci::ShiftJis);
                 double_byte(&mut bits, count, &KANJI, &mut output.bytes)?;
             }
             Mode::Hanzi => {
@@ -101,15 +103,13 @@ pub(super) fn decode(codewords: &[u8], version_number: u8) -> Result<Content, De
                     return Err(DecodeError::UnsupportedHanziSubset);
                 }
                 let count = character_count(&mut bits, mode, version_number)?;
-                output.imply(Eci::Gb18030);
+                output.begin_segment(Eci::Gb18030);
                 double_byte(&mut bits, count, &HANZI, &mut output.bytes)?;
             }
             Mode::Eci => output.designate(eci_designator(&mut bits)?),
-            // The header leads the symbol. Here and for the FNC1 markers, as in zxing-cpp,
-            // what counts as data ahead of them is decoded bytes: a segment of no characters
-            // goes unnoticed.
+            // the header leads the symbol
             Mode::StructuredAppend => {
-                if !output.bytes.is_empty()
+                if output.has_data
                     || output.designated
                     || ai_flag != AiFlag::None
                     || structured_append.is_some()
@@ -129,22 +129,30 @@ pub(super) fn decode(codewords: &[u8], version_number: u8) -> Result<Content, De
             }
             // a symbol has one FNC1 marker at most, ahead of its data
             Mode::Fnc1FirstPosition => {
-                if !output.bytes.is_empty() || ai_flag != AiFlag::None {
+                if output.has_data || ai_flag != AiFlag::None {
                     return Err(DecodeError::MisplacedFnc1);
                 }
-                modifier = '3';
                 ai_flag = AiFlag::Gs1;
             }
             Mode::Fnc1SecondPosition => {
-                if !output.bytes.is_empty() || ai_flag != AiFlag::None {
+                if output.has_data || ai_flag != AiFlag::None {
                     return Err(DecodeError::MisplacedFnc1);
                 }
                 application_indicator(read(&mut bits, 8)?, &mut output.bytes)?;
-                modifier = '5';
                 ai_flag = AiFlag::Aim;
             }
         }
     }
+
+    // the even modifiers are those of a symbol that designates character sets
+    let modifier = match (ai_flag, output.designated) {
+        (AiFlag::None, false) => '1',
+        (AiFlag::None, true) => '2',
+        (AiFlag::Gs1, false) => '3',
+        (AiFlag::Gs1, true) => '4',
+        (AiFlag::Aim, false) => '5',
+        (AiFlag::Aim, true) => '6',
+    };
 
     Ok(Content {
         bytes: output.bytes,
@@ -196,7 +204,7 @@ fn push_decimal(bytes: &mut Vec<u8>, value: u32, digits: u32) {
 /// Digits come in groups of three in ten bits; a last group of two takes seven bits and a
 /// last single digit four.
 fn numeric(bits: &mut BitSource<'_>, count: u32, output: &mut Output) -> Result<(), DecodeError> {
-    output.imply(Eci::Iso8859_1);
+    output.begin_segment(Eci::Iso8859_1);
     let mut left = count;
     while left > 0 {
         let digits = left.min(3);
@@ -228,7 +236,7 @@ fn alphanumeric(
             .ok_or(DecodeError::InvalidAlphanumeric)
     }
 
-    output.imply(Eci::Iso8859_1);
+    output.begin_segment(Eci::Iso8859_1);
     let start = output.bytes.len();
     for _ in 0..count / 2 {
         let pair = read(bits, 11)?;
@@ -676,19 +684,43 @@ mod tests {
         assert_eq!(content.ecis[0].to_string(), "170");
     }
 
-    /// The content is not in the ECI protocol, so the modifiers that announce it are not
-    /// reported.
     #[test]
-    fn designating_a_character_set_leaves_the_symbology_modifier_alone() {
+    fn symbology_modifier_tells_the_format_and_whether_character_sets_are_designated() {
         let eci = |stream: Stream| stream.push(ECI, 4).push(26, 8);
-        let plain = eci(Stream::new()).push(BYTE, 4).push(1, 8).bytes(b"x");
-        let gs1 = alphanumeric_segment(eci(Stream::new().push(FNC1_FIRST, 4)), "A");
-        let aim = alphanumeric_segment(eci(Stream::new()).push(FNC1_SECOND, 4).push(37, 8), "A");
-        for (stream, identifier) in [(plain, "]Q1"), (gs1, "]Q3"), (aim, "]Q5")] {
-            let content = stream.decode(1).expect("a designator");
-            assert_eq!(content.ecis, [Eci::Utf8]);
+        let gs1 = || Stream::new().push(FNC1_FIRST, 4);
+        let aim = || Stream::new().push(FNC1_SECOND, 4).push(37, 8);
+        for (stream, identifier, ai_flag) in [
+            (Stream::new(), "]Q1", AiFlag::None),
+            (eci(Stream::new()), "]Q2", AiFlag::None),
+            (gs1(), "]Q3", AiFlag::Gs1),
+            (eci(gs1()), "]Q4", AiFlag::Gs1),
+            (eci(Stream::new()).push(FNC1_FIRST, 4), "]Q4", AiFlag::Gs1),
+            (aim(), "]Q5", AiFlag::Aim),
+            (eci(aim()), "]Q6", AiFlag::Aim),
+        ] {
+            let content = alphanumeric_segment(stream, "A")
+                .decode(1)
+                .expect("a symbol");
             assert_eq!(content.symbology.to_string(), identifier);
+            assert_eq!(content.symbology.ai_flag, ai_flag, "{identifier}");
+            let designates = content.modes.contains(&Mode::Eci);
+            assert_eq!(designates, "246".contains(content.symbology.modifier));
         }
+
+        // wherever the designator stands, also behind the data it does not apply to
+        let late = eci(alphanumeric_segment(Stream::new(), "A"));
+        let content = late.decode(1).expect("a designator");
+        assert_eq!(content.symbology.to_string(), "]Q2");
+
+        // and the bytes are as encoded: backslashes are not doubled
+        let content = eci(Stream::new())
+            .push(BYTE, 4)
+            .push(3, 8)
+            .bytes(br"a\b")
+            .decode(1)
+            .expect("a designator");
+        assert_eq!(content.symbology.to_string(), "]Q2");
+        assert_eq!(content.bytes, br"a\b");
     }
 
     #[test]
@@ -800,6 +832,17 @@ mod tests {
             assert_eq!(result, Err(DecodeError::MisplacedFnc1), "case {index}");
         }
 
+        // a segment of no characters is data all the same
+        for (mode, count_bits) in [(NUMERIC, 10), (ALPHANUMERIC, 9), (BYTE, 8), (KANJI, 8)] {
+            let empty = || Stream::new().push(mode, 4).push(0, count_bits);
+            for stream in [first(empty()), second(empty())] {
+                let result = byte(stream).decode(1);
+                assert_eq!(result, Err(DecodeError::MisplacedFnc1), "mode {mode}");
+            }
+        }
+        let empty = Stream::new().push(HANZI, 4).push(1, 4).push(0, 8);
+        assert_eq!(first(empty).decode(1), Err(DecodeError::MisplacedFnc1));
+
         // headers and designators are no data
         let header = Stream::new().push(STRUCTURED_APPEND, 4).push(0, 16);
         let stream = second(header.push(ECI, 4).push(26, 8));
@@ -844,6 +887,9 @@ mod tests {
             header(Stream::new().push(ECI, 4).push(26, 8)),
             header(Stream::new().push(FNC1_FIRST, 4)),
             header(Stream::new().push(FNC1_SECOND, 4).push(37, 8)),
+            // a segment of no characters is data all the same
+            header(Stream::new().push(BYTE, 4).push(0, 8)),
+            header(Stream::new().push(NUMERIC, 4).push(0, 10)),
         ]
         .into_iter()
         .enumerate()
