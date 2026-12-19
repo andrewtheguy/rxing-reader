@@ -1,4 +1,4 @@
-- no backward compatibility at all for any changes
+- Strict no backward compatibility at all for any changes
 - run `cargo clippy --workspace --all-targets` and `cargo test --workspace --release` after Rust code changes
 - run `npm run build` inside `rxing-wasm/` after changes that affect the published wasm package
 - no cargo fmt
